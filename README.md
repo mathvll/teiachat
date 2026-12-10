@@ -1,6 +1,5 @@
 # 🕸 teiachat
 
-> 🚧 **Pre-release, not published.** The repository owner is still to be decided — see [PUBLISHING.md](PUBLISHING.md).
 
 Real-time chat for your **local network** and, optionally, your **Tailscale tailnet**.
 One binary, one SQLite file, zero config, no cloud.
@@ -16,6 +15,37 @@ One binary, one SQLite file, zero config, no cloud.
 - 🌗 Follows the device's light/dark setting; manual toggle (Auto → opposite → lock → Auto) is remembered per device.
 - 📦 Web client is embedded in the binary — nothing to install on the other devices, just open the URL.
 
+## Install
+
+```bash
+# macOS / Linux
+curl -fsSL https://raw.githubusercontent.com/mathvll/teiachat/main/install.sh | sh
+brew install mathvll/tap/teiachat          # Homebrew
+```
+
+```powershell
+# Windows 10/11
+irm https://raw.githubusercontent.com/mathvll/teiachat/main/install.ps1 | iex
+```
+
+Then run `teiachat`. It starts the server with a live dashboard and a QR code for your phone.
+Other platforms and options: [DISTRIBUTING.md](DISTRIBUTING.md).
+
+## The `teia` CLI
+
+| Command | |
+|---|---|
+| `teia` | interactive menu |
+| `teia start` | server + live dashboard (URLs, QR code, online users and devices, activity, msgs/min) |
+| `teia check` | probes LAN / tailnet / MagicDNS and shows the identity the server sees |
+| `teia doctor` | full diagnosis with fix hints |
+| `teia db backup\|restore\|stats\|list` | online-safe backups and DB statistics |
+| `teia service install\|status\|logs\|uninstall` | start at login (launchd / systemd) |
+| `teia setup` · `teia release` | dev only: setup from source, build release binaries |
+
+All commands accept `--json` (machine output), `--yes` (no prompts) and `--plain` (no animation). The installed
+binary uses the same commands: `teiachat check`, `teiachat doctor`, and so on.
+
 ## Folder layout
 
 ```
@@ -23,17 +53,20 @@ teiachat/
 ├── src/          server (Bun): HTTP + WebSocket, SQLite, Tailscale identity
 ├── public/       web client (vanilla JS + CSS per device)
 ├── test/         automated tests (bun test)
-├── scripts/      setup.sh · start.sh · check-connection.ts · release.ts
-├── data/         SQLite database (git-ignored)
+├── scripts/      setup.sh (bootstrap) · packaging.ts · set-owner.ts
+├── src/cli/      teia CLI: setup, start (dashboard), check, doctor, db, service, release
+├── packaging/    Homebrew formula · Scoop manifest
+├── install.sh    curl installer (install.ps1 for Windows)
+├── data/         SQLite database + backups/ (git-ignored)
 └── releases/     built binaries per version (git-ignored)
 ```
 
 ## Run
 
 ```bash
-./scripts/setup.sh           # first time
-./scripts/start.sh           # LAN + tailnet + localhost on :7777 (keeps the Mac awake)
-bun run check                # is it reachable on LAN/tailnet? which identity does it see?
+./scripts/setup.sh           # first time (installs Bun if needed, then `teia setup`)
+teia start                   # LAN + tailnet + localhost on :7777, live dashboard
+teia check                   # is it reachable on LAN/tailnet? which identity does it see?
 ```
 
 Or directly:
@@ -156,4 +189,4 @@ See [SECURITY.md](SECURITY.md). Short version: use `--host tailnet` + Tailscale 
 
 ## License
 
-MIT — owner to be confirmed before publishing ([PUBLISHING.md](PUBLISHING.md)).
+MIT © Matheus (@mathvll)

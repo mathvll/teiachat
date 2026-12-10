@@ -1,2 +1,1 @@
-Follow AGENTS.md in the repository root. Above all, do not publish or push this repository: the owner (Matheus or
-the organization) is not decided yet. See PUBLISHING.md.
+Follow AGENTS.md in the repository root. The repository belongs to mathvll. Never push, tag or publish unless the maintainer explicitly asks.

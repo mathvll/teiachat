@@ -1,7 +1,7 @@
 #!/bin/sh
 # teiachat installer (macOS + Linux)
 #
-#   curl -fsSL https://raw.githubusercontent.com/__OWNER__/teiachat/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/mathvll/teiachat/main/install.sh | sh
 #   curl -fsSL …/install.sh | sh -s -- --uninstall
 #
 # Env:  TEIACHAT_VERSION=0.4.0        pin a version (default: latest release)
@@ -9,7 +9,7 @@
 #       TEIACHAT_BASE_URL=http://…    download assets + SHA256SUMS from here instead of GitHub (mirrors/tests)
 set -eu
 
-REPO="__OWNER__/teiachat"
+REPO="mathvll/teiachat"
 VERSION="${TEIACHAT_VERSION:-latest}"
 INSTALL_DIR="${TEIACHAT_INSTALL_DIR:-$HOME/.local/bin}"
 BASE_URL="${TEIACHAT_BASE_URL:-}"

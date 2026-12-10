@@ -1,8 +1,6 @@
 # Distributing teiachat
 
-> Nothing here is live yet. Publishing is blocked until the repository owner is decided (Matheus or the
-> organization) — see [PUBLISHING.md](PUBLISHING.md). The owner part of every URL below is a placeholder
-> which `scripts/set-owner.ts` fills in.
+> Owner: **mathvll**. Channels go live after the first push and the first `v*` tag (see PUBLISHING.md).
 
 teiachat ships as **one self-contained binary per platform** (Bun `--compile`, web client embedded). Each channel
 below delivers that binary — they differ only in how users find and update it.
@@ -10,10 +8,10 @@ below delivers that binary — they differ only in how users find and update it.
 | Channel | User runs | Platforms | Updates |
 |---|---|---|---|
 | GitHub Releases | download from the release page | all | manual |
-| curl installer | `curl -fsSL https://raw.githubusercontent.com/__OWNER__/teiachat/main/install.sh \| sh` | macOS, Linux | re-run the command |
-| PowerShell installer | `irm https://raw.githubusercontent.com/__OWNER__/teiachat/main/install.ps1 \| iex` | Windows 10/11 | re-run the command |
-| Homebrew tap | `brew install __OWNER__/tap/teiachat` | macOS, Linux | `brew upgrade` |
-| Scoop bucket | `scoop bucket add teiachat https://github.com/__OWNER__/scoop-bucket` then `scoop install teiachat` | Windows | `scoop update` |
+| curl installer | `curl -fsSL https://raw.githubusercontent.com/mathvll/teiachat/main/install.sh \| sh` | macOS, Linux | re-run the command |
+| PowerShell installer | `irm https://raw.githubusercontent.com/mathvll/teiachat/main/install.ps1 \| iex` | Windows 10/11 | re-run the command |
+| Homebrew tap | `brew install mathvll/tap/teiachat` | macOS, Linux | `brew upgrade` |
+| Scoop bucket | `scoop bucket add teiachat https://github.com/mathvll/scoop-bucket` then `scoop install teiachat` | Windows | `scoop update` |
 | winget (later) | `winget install teiachat` | Windows | `winget upgrade` |
 | npm / bunx (optional) | `bunx teiachat` | anywhere with Bun | automatic |
 
@@ -35,13 +33,13 @@ binary so Gatekeeper doesn't block it. `--uninstall` removes it. `TEIACHAT_BASE_
 
 **Homebrew** — Homebrew only installs from *taps* (git repos of formulas) unless a formula is accepted into
 homebrew-core (needs a notable, stable project). So we publish our own tap: a repo named
-`__OWNER__/homebrew-tap` with `Formula/teiachat.rb`. `brew install __OWNER__/tap/teiachat` finds it by that naming
+`mathvll/homebrew-tap` with `Formula/teiachat.rb`. `brew install mathvll/tap/teiachat` finds it by that naming
 convention. The formula points at the release archives and pins their sha256.
 `scripts/packaging.ts` fills version + hashes into `releases/vX.Y.Z/packaging/teiachat.rb`; the release workflow
 commits it to the tap when the `HOMEBREW_TAP_TOKEN` secret exists.
 
 **Scoop** — Windows' equivalent of a tap is a *bucket* (a git repo of JSON manifests). Create
-`__OWNER__/scoop-bucket` and put `teiachat.json` (filled by `scripts/packaging.ts`) at its root. The manifest has
+`mathvll/scoop-bucket` and put `teiachat.json` (filled by `scripts/packaging.ts`) at its root. The manifest has
 `checkver`/`autoupdate`, so Scoop's tooling can bump it automatically from new GitHub releases.
 
 **winget (later)** — Microsoft's catalog. Submissions are PRs to `microsoft/winget-pkgs` (tools like `wingetcreate`
@@ -53,15 +51,15 @@ It requires Bun on the user's machine, so the binary channels above are the prim
 ## Once the owner is decided
 
 ```bash
-bun scripts/set-owner.ts <github-user-or-org> --name "Display Name"   # fills __OWNER__, LICENSE, package.json, changelog links
+bun scripts/set-owner.ts <github-user-or-org> --name "Display Name"   # fills mathvll, LICENSE, package.json, changelog links
 git diff                                                               # review
 ```
 
 Then follow [PUBLISHING.md](PUBLISHING.md) (security contact, remove `.publish-lock`, create the repo, push).
 For Homebrew/Scoop also create the two small repos:
 
-1. `__OWNER__/homebrew-tap` (public, empty `Formula/` folder is fine).
-2. `__OWNER__/scoop-bucket` (public).
+1. `mathvll/homebrew-tap` (public, empty `Formula/` folder is fine).
+2. `mathvll/scoop-bucket` (public).
 3. A fine-grained GitHub token with *Contents: read & write* on the tap repo → save it as the secret
    `HOMEBREW_TAP_TOKEN` in the teiachat repo (Settings → Secrets and variables → Actions).
 

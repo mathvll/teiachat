@@ -1,14 +1,14 @@
 # teiachat installer (Windows 10/11)
 #
-#   irm https://raw.githubusercontent.com/__OWNER__/teiachat/main/install.ps1 | iex
-#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/__OWNER__/teiachat/main/install.ps1))) -Uninstall
+#   irm https://raw.githubusercontent.com/mathvll/teiachat/main/install.ps1 | iex
+#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/mathvll/teiachat/main/install.ps1))) -Uninstall
 #
 # Env: TEIACHAT_VERSION (default latest) · TEIACHAT_INSTALL_DIR · TEIACHAT_BASE_URL (mirror/tests)
 param([switch]$Uninstall)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-$Repo    = '__OWNER__/teiachat'
+$Repo    = 'mathvll/teiachat'
 $Version = if ($env:TEIACHAT_VERSION) { $env:TEIACHAT_VERSION } else { 'latest' }
 $Dir     = if ($env:TEIACHAT_INSTALL_DIR) { $env:TEIACHAT_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'teiachat\bin' }
 $Asset   = 'teiachat-windows-x64.zip'

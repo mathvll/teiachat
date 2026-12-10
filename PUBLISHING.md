@@ -1,37 +1,21 @@
-# Publishing — BLOCKED
+# Publishing
 
-> **Status: do not publish.** No `git push` to a remote, no GitHub repository, no npm publish, no release
-> binaries, until the decision below is made and this file says so.
+> **Status: unblocked.** The owner was decided on 2026-12-10: **mathvll** (Matheus's personal GitHub account).
+> `.publish-lock` was removed and `scripts/set-owner.ts mathvll` applied.
 
-## Open decision (blocker)
+## First publication (one time)
 
-**Who owns teiachat?**
+1. Create the empty public repository **github.com/mathvll/teiachat**: no README, no license, no .gitignore.
+2. Push: `git remote add origin https://github.com/mathvll/teiachat.git && git push -u origin main --tags`
+3. Homebrew: create **github.com/mathvll/homebrew-tap**, an empty public repo. Then add a fine-grained token
+   with write access to that repo as the secret `HOMEBREW_TAP_TOKEN` in the teiachat repo.
+4. Optional, Scoop: create **github.com/mathvll/scoop-bucket** and copy `teiachat.json` from the release.
+5. Release: `git tag v0.4.0 && git push origin v0.4.0`. The workflow builds every binary, creates the GitHub
+   Release and updates the tap.
 
-- [ ] **Option A:** Matheus's personal GitHub account
-- [ ] **Option B:** the **example-org** organization
+See [DISTRIBUTING.md](DISTRIBUTING.md) for how each channel works and how to cut later releases.
 
-Everything that names the owner waits on this: the copyright line in `LICENSE`, `author` and `repository` in
-`package.json`, the GitHub URL in the README and changelog links, `SECURITY.md` contacts and the CI badges.
+## Guards that remain
 
-## Guards in place
-
-| Guard | Where |
-|---|---|
-| `"private": true` blocks `npm publish` | `package.json` |
-| `pre-push` hook refuses every push while `.publish-lock` exists | `.githooks/pre-push` (enabled by `bun install`) |
-| Copyright holder is a placeholder | `LICENSE` |
-| Rule for AI agents and contributors | `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md` |
-
-## Checklist after the decision
-
-1. Run `bun scripts/set-owner.ts <github-user-or-org> --name "Display Name"`. It fills the owner in `LICENSE`,
-   `package.json` (author, repository, homepage, bugs), the installers, Homebrew/Scoop packaging, workflows and
-   the changelog links. Review it with `git diff`.
-2. Rewrite local commit authorship if needed:
-   `git rebase -r --root --exec 'git commit --amend --no-edit --reset-author'`
-3. Point the changelog link references (bottom of `CHANGELOG.md`) at the real repository.
-4. Fill in the private security contact in `SECURITY.md`.
-5. Delete `.publish-lock`, mark the decision above and change the status at the top of this file.
-6. Create the GitHub repository, `git remote add origin …`, `git push -u origin main --tags`.
-7. Cut the first release: `git tag v<version> && git push origin v<version>`. The release workflow builds and
-   attaches every binary. See [DISTRIBUTING.md](DISTRIBUTING.md) for curl, Homebrew and Scoop.
+- `"private": true` in package.json keeps npm publishing off. It's only needed for the optional `bunx` channel.
+- The `pre-push` hook re-blocks pushes if `.publish-lock` is ever re-created, for example to freeze a release.

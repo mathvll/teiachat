@@ -2,7 +2,7 @@
 # Refuses any push while the publishing decision is open (see PUBLISHING.md).
 root="$(git rev-parse --show-toplevel)"
 if [ -f "$root/.publish-lock" ]; then
-  echo "✗ teiachat: push blocked — repository owner not decided (personal or organization)." >&2
-  echo "  See PUBLISHING.md. Remove .publish-lock only after the decision." >&2
+  echo "✗ teiachat: push blocked — .publish-lock present (publishing frozen)." >&2
+  echo "  See PUBLISHING.md. Remove .publish-lock to allow pushing again." >&2
   exit 1
 fi

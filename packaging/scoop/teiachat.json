@@ -1,22 +1,22 @@
 {
   "version": "__VERSION__",
   "description": "Real-time chat for your LAN and Tailscale tailnet (WebSocket + SQLite, one binary)",
-  "homepage": "https://github.com/__OWNER__/teiachat",
+  "homepage": "https://github.com/mathvll/teiachat",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/__OWNER__/teiachat/releases/download/v__VERSION__/teiachat-windows-x64.zip",
+      "url": "https://github.com/mathvll/teiachat/releases/download/v__VERSION__/teiachat-windows-x64.zip",
       "hash": "__SHA256_WINDOWS_X64__"
     }
   },
   "bin": "teiachat.exe",
   "checkver": {
-    "github": "https://github.com/__OWNER__/teiachat"
+    "github": "https://github.com/mathvll/teiachat"
   },
   "autoupdate": {
     "architecture": {
       "64bit": {
-        "url": "https://github.com/__OWNER__/teiachat/releases/download/v$version/teiachat-windows-x64.zip"
+        "url": "https://github.com/mathvll/teiachat/releases/download/v$version/teiachat-windows-x64.zip"
       }
     },
     "hash": {

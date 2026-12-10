@@ -21,7 +21,7 @@ jobs:
       - name: Publishing must be unblocked
         run: |
           if [ -f .publish-lock ]; then
-            echo "::error::.publish-lock present — repository owner not decided (see PUBLISHING.md)"; exit 1
+            echo "::error::.publish-lock present — publishing frozen (see PUBLISHING.md)"; exit 1
           fi
           if grep -rIl "__OWN""ER__" install.sh install.ps1 packaging >/dev/null; then
             echo "::error::owner placeholder still present — run: bun scripts/set-owner.ts <user-or-org>"; exit 1
@@ -52,10 +52,10 @@ jobs:
             install.sh
             install.ps1
 
-      - name: Update Homebrew tap (__OWNER__/homebrew-tap)
+      - name: Update Homebrew tap (mathvll/homebrew-tap)
         if: env.HOMEBREW_TAP_TOKEN != ''
         run: |
-          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/__OWNER__/homebrew-tap.git" tap
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/mathvll/homebrew-tap.git" tap
           mkdir -p tap/Formula
           cp "releases/${GITHUB_REF_NAME}/packaging/teiachat.rb" tap/Formula/teiachat.rb
           cd tap

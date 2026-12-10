@@ -4,7 +4,7 @@
   "private": true,
   "description": "Real-time chat for your local network and Tailscale tailnet. WebSocket + SQLite, one binary, zero config.",
   "license": "MIT",
-  "author": "TBD — owner not decided (see PUBLISHING.md)",
+  "author": "Matheus (@mathvll)",
   "type": "module",
   "module": "src/main.ts",
   "bin": {
@@ -35,5 +35,13 @@
     "@clack/prompts": "^1.9.0",
     "picocolors": "^1.1.1",
     "uqr": "^0.1.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mathvll/teiachat.git"
+  },
+  "homepage": "https://github.com/mathvll/teiachat#readme",
+  "bugs": {
+    "url": "https://github.com/mathvll/teiachat/issues"
   }
 }

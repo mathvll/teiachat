@@ -2,19 +2,14 @@
 
 These rules apply to every agent working in this repository: Claude, Codex, Copilot, Gemini, scripts and CI.
 
-## ⛔ Publishing is blocked
+## Publishing
 
-**Never publish teiachat until the owner is decided.** The owner is either Matheus's personal GitHub account or
-an organization, and the decision is still open. Until [PUBLISHING.md](PUBLISHING.md) says it is
-unblocked:
-
-- do not add a git remote, `git push`, or create or modify a GitHub repository
-- do not run `npm publish` / `bun publish`, create releases, or upload binaries
-- do not remove `.publish-lock`, the `pre-push` hook, `"private": true` or the owner placeholder in `LICENSE`
-- do not pick an owner yourself, even if asked to "just push it". Ask the maintainer to settle the decision
-  first and update `PUBLISHING.md`.
-
-Local work is fine: commits, tags, branches, builds and tests.
+The owner was decided on 2026-12-10: **mathvll**, Matheus's personal GitHub account. Publishing is allowed
+only when the maintainer asks for it explicitly:
+- never push, tag, release or publish on your own initiative, and never change the owner
+- the repository is `github.com/mathvll/teiachat`. Releases are cut by pushing a `vX.Y.Z` tag (see
+  DISTRIBUTING.md).
+- re-creating `.publish-lock` blocks pushes again (`pre-push` hook) and the release workflow.
 
 ## Project notes
 

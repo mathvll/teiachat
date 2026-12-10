@@ -3,25 +3,58 @@
 All notable changes to teiachat are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
-> Not published yet. See [PUBLISHING.md](PUBLISHING.md): the repository owner must be decided before anything is pushed or released.
-
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-10
+
 ### Added
-- `scripts/` holds the operational tooling:
-  - `setup.sh`: installs Bun if missing, dependencies, git hooks and folders, checks Tailscale and runs the tests.
-  - `start.sh`: starts the server and keeps the Mac awake with `caffeinate`.
-  - `check-connection.ts` (`bun run check`): health and WebSocket check on every address, plus the Tailscale
-    identity the server sees.
-  - `release.ts` (`bun run release`): builds every platform's binary into `releases/v<version>/`, with zips and
-    `SHA256SUMS`.
-- `releases/` folder for local build output (git-ignored except its README).
+- **`teia` CLI** (`src/cli/`). `teia` alone opens an interactive menu, and `bun link` puts it on the PATH.
+  - Every command also works without a terminal (`--plain`), with machine output (`--json`) and without prompts
+    (`--yes`).
+  - `teia setup` runs dependencies, git hooks, folders, the Tailscale check, the type check and the tests in
+    parallel, with live progress. It skips `bun install` when the lockfile is unchanged, then asks which network
+    to use, whether to start at login and whether to start now.
+  - `teia start` runs the server with a full-screen live dashboard:
+    - every URL, and a QR code of the best one (MagicDNS first)
+    - online users with their devices, and an activity feed
+    - msgs/min sparkline, DB size and uptime
+    - shortcut keys: open, copy URL, backup, logs, quit
+    It falls back to plain log lines when there is no terminal, and keeps the Mac awake with `caffeinate`.
+  - `teia check` probes `/healthz` and the WebSocket on loopback, LAN, tailnet and MagicDNS in parallel, and
+    shows which Tailscale identity the server sees on each route.
+  - `teia doctor` checks Bun, dependencies, port, Tailscale, the macOS firewall, LAN, DB integrity and schema,
+    disk space and git hooks. Every finding comes with a fix hint.
+  - `teia db backup | restore | stats | list`:
+    - online-safe backups (`VACUUM INTO`)
+    - restore refuses while the server is running, validates the file, and takes a safety backup first
+  - `teia service install | uninstall | status | logs` starts teiachat at login: a launchd LaunchAgent on macOS,
+    a systemd user unit on Linux, and instructions on Windows.
+  - `teia release` builds every platform in parallel into `releases/v<version>/` (tar.gz for macOS and Linux,
+    zip for Windows) with `SHA256SUMS`, smoke-tests the host binary, and has a `--bump` option.
+- **The compiled binary is the CLI too.** `teiachat` alone starts the dashboard, and `teiachat check`,
+  `doctor`, `db` and `service` also work (`src/main.ts`).
+- Server observability: `createServer({ onEvent })` emits join, leave, msg, edit, delete and profile events,
+  plus `stats()`.
+- **Distribution:**
+  - `install.sh` (curl | sh, with checksum verification, macOS quarantine and signing handling, and
+    `--uninstall`) and `install.ps1` (Windows)
+  - a Homebrew formula and a Scoop manifest, with `scripts/packaging.ts` filling in the checksums
+  - `.github/workflows/release.yml`: a tag `v*` builds the binaries, creates the GitHub Release and updates the
+    Homebrew tap
+  - `DISTRIBUTING.md` explains each channel
+- `scripts/set-owner.ts` fills in the repository owner everywhere.
+- `src/version.ts` is the single source of the version.
+
+### Changed
+- Repository owner decided: **mathvll** (personal GitHub account). Publishing is unblocked: `.publish-lock`
+  removed, and LICENSE, package.json, installers and workflows now point to `mathvll/teiachat`.
+- `scripts/setup.sh` is now only a bootstrap (installs Bun if missing, then runs `teia setup`). `start.sh` and
+  the old check and release scripts are replaced by `teia` commands.
+- The tooling folders (`scripts/`, `releases/`) and `data/backups/` are part of the layout.
 
 ### Fixed
 - When Tailscale doesn't report a device's OS (seen for the local node on macOS), the browser's guess is kept
   instead of being overwritten with an empty value, so the device icon stays correct.
-- Cleaner `setup.sh` output (a single pass/fail test line) and no trailing separator in `bun run check` when the OS
-  is unknown.
 
 ## [0.3.0] — 2026-12-10
 
@@ -92,7 +125,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Single-file binaries with the web client embedded (`bun run build:mac`, `build:windows`, …).
 - End-to-end tests with real WebSocket clients.
 
-[Unreleased]: #
-[0.3.0]: #
-[0.2.0]: #
-[0.1.0]: #
+[Unreleased]: https://github.com/mathvll/teiachat/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/mathvll/teiachat/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/mathvll/teiachat/releases/tag/v0.3.0
+[0.2.0]: https://github.com/mathvll/teiachat/releases/tag/v0.2.0
+[0.1.0]: https://github.com/mathvll/teiachat/releases/tag/v0.1.0

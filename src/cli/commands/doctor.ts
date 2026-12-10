@@ -113,7 +113,7 @@ export function checks(): Record<string, () => Promise<Check>> {
     },
 
     publicação: async () => {
-      if (existsSync(join(root, ".publish-lock"))) return info("bloqueada até decidir o dono (pessoal ou organização) — ver PUBLISHING.md");
+      if (existsSync(join(root, ".publish-lock"))) return info("congelada (.publish-lock presente) — ver PUBLISHING.md");
       return existsSync(join(root, "package.json")) ? okc("liberada") : info("—");
     },
   };

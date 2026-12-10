@@ -14,4 +14,5 @@ teiachat is meant for trusted networks: your LAN or your Tailscale tailnet.
 ## Reporting a vulnerability
 
 Please report privately rather than in a public issue.
-Contact: _to be added when the repository owner is decided (see PUBLISHING.md)._
+Use GitHub's private vulnerability reporting: **Security → Report a vulnerability** on
+https://github.com/mathvll/teiachat/security/advisories/new
