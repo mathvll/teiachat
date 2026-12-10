@@ -1,192 +1,228 @@
 # 🕸 teiachat
 
+Chat em tempo real para a sua **rede local** e, se você usa Tailscale, para a sua **tailnet**.
+Um binário, um arquivo SQLite, nada de nuvem e nada para configurar.
 
-Real-time chat for your **local network** and, optionally, your **Tailscale tailnet**.
-One binary, one SQLite file, zero config, no cloud.
+<p>
+  <a href="https://github.com/mathvll/teiachat/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/mathvll/teiachat"></a>
+  <a href="LICENSE"><img alt="licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-blue"></a>
+  <img alt="plataformas" src="https://img.shields.io/badge/macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-informational">
+</p>
 
-- ⚡ **Fast** — Bun (native Apple Silicon/ARM64) + its built-in uWebSockets server and `bun:sqlite`.
-  ~20 µs per message round-trip (send → SQLite write → broadcast) on loopback.
-- 🏠 **LAN + tailnet** — listens on every interface by default; detects your Tailscale IP and MagicDNS name automatically.
-- 🔒 **Tailscale identity**: the server asks Tailscale who is connecting (`tailscale whois`), so the join screen is pre-filled (name, photo, device) and can't be spoofed.
-- 📱💻 **One person, many devices**: on a tailnet, one Tailscale login = one user. Your messages from any device stay on *your* side; others see one person with a discreet device tag per message.
-- 💬 Messenger-style bubbles (you on the right, others on the left) · reply, edit and delete your own messages · typing indicator · who's online · history with infinite scroll · links.
-- 🔐 Per-device identity token (hashed in the DB), server-side ownership checks, origin check against cross-site WebSocket hijacking, per-socket rate limit.
-- 📱 Separate layouts for mobile, tablet and desktop (`public/css/{mobile,tablet,desktop}.css`), bottom-sheet actions on touch, drawer sidebar.
-- 🌗 Follows the device's light/dark setting; manual toggle (Auto → opposite → lock → Auto) is remembered per device.
-- 📦 Web client is embedded in the binary — nothing to install on the other devices, just open the URL.
+---
 
-## Install
+## 📥 Instalação
+
+**macOS e Linux**
 
 ```bash
-# macOS / Linux
 curl -fsSL https://raw.githubusercontent.com/mathvll/teiachat/main/install.sh | sh
-brew install mathvll/tap/teiachat          # Homebrew
 ```
 
+**Windows 10/11 (PowerShell)**
+
 ```powershell
-# Windows 10/11
 irm https://raw.githubusercontent.com/mathvll/teiachat/main/install.ps1 | iex
 ```
 
-Then run `teiachat`. It starts the server with a live dashboard and a QR code for your phone.
-Other platforms and options: [DISTRIBUTING.md](DISTRIBUTING.md).
+**Download manual:** baixe o arquivo do seu sistema em
+[Releases](https://github.com/mathvll/teiachat/releases/latest) e confira com o `SHA256SUMS`.
 
-## The `teia` CLI
-
-| Command | |
+| Sistema | Arquivo |
 |---|---|
-| `teia` | interactive menu |
-| `teia start` | server + live dashboard (URLs, QR code, online users and devices, activity, msgs/min) |
-| `teia check` | probes LAN / tailnet / MagicDNS and shows the identity the server sees |
-| `teia doctor` | full diagnosis with fix hints |
-| `teia db backup\|restore\|stats\|list` | online-safe backups and DB statistics |
-| `teia service install\|status\|logs\|uninstall` | start at login (launchd / systemd) |
-| `teia setup` · `teia release` | dev only: setup from source, build release binaries |
+| macOS Apple Silicon (M1–M4) | `teiachat-macos-arm64.tar.gz` |
+| macOS Intel | `teiachat-macos-x64.tar.gz` |
+| Linux x64 / ARM64 | `teiachat-linux-x64.tar.gz` / `teiachat-linux-arm64.tar.gz` |
+| Windows x64 | `teiachat-windows-x64.zip` |
 
-All commands accept `--json` (machine output), `--yes` (no prompts) and `--plain` (no animation). The installed
-binary uses the same commands: `teiachat check`, `teiachat doctor`, and so on.
+> Homebrew (`brew install mathvll/tap/teiachat`) estará disponível em breve.
 
-## Folder layout
+<details>
+<summary>Opções do instalador</summary>
 
-```
-teiachat/
-├── src/          server (Bun): HTTP + WebSocket, SQLite, Tailscale identity
-├── public/       web client (vanilla JS + CSS per device)
-├── test/         automated tests (bun test)
-├── scripts/      setup.sh (bootstrap) · packaging.ts · set-owner.ts
-├── src/cli/      teia CLI: setup, start (dashboard), check, doctor, db, service, release
-├── packaging/    Homebrew formula · Scoop manifest
-├── install.sh    curl installer (install.ps1 for Windows)
-├── data/         SQLite database + backups/ (git-ignored)
-└── releases/     built binaries per version (git-ignored)
-```
-
-## Run
+| Variável / opção | Efeito |
+|---|---|
+| `TEIACHAT_VERSION=0.4.1` | instala uma versão específica (padrão: a mais recente) |
+| `TEIACHAT_INSTALL_DIR=~/bin` | muda a pasta de instalação (padrão: `~/.local/bin`; no Windows, `%LOCALAPPDATA%\teiachat\bin`) |
+| `--uninstall` / `-Uninstall` | remove o binário (seus dados ficam onde estão) |
 
 ```bash
-./scripts/setup.sh           # first time (installs Bun if needed, then `teia setup`)
-teia start                   # LAN + tailnet + localhost on :7777, live dashboard
-teia check                   # is it reachable on LAN/tailnet? which identity does it see?
+curl -fsSL https://raw.githubusercontent.com/mathvll/teiachat/main/install.sh | sh -s -- --uninstall
 ```
 
-Or directly:
+O instalador detecta sistema e arquitetura, confere o SHA256 e, no macOS, libera o binário no Gatekeeper.
+</details>
+
+## 🚀 Uso rápido
 
 ```bash
-bun start                    # LAN + tailnet + localhost on :7777
-bun start --host tailnet     # only reachable inside your tailnet
-bun start --host local       # only this machine
-bun start --port 8080 --db ~/teiachat.db
+mkdir ~/teiachat && cd ~/teiachat   # o banco fica em ./data/ desta pasta
+teiachat                            # sobe o servidor com o painel ao vivo
 ```
 
-It prints every URL people can use:
+O painel mostra os endereços de acesso, um **QR code** para abrir no celular, quem está online (com os
+dispositivos), a atividade em tempo real e mensagens por minuto.
 
+| Tecla | Ação |
+|---|---|
+| `o` | abrir no navegador |
+| `c` | copiar a URL |
+| `b` | fazer backup do banco |
+| `l` | mostrar logs |
+| `q` | sair |
+
+As outras pessoas **não instalam nada**: basta abrir o endereço no navegador, seja no computador, no celular ou
+no tablet.
+
+| Quem acessa | Endereço |
+|---|---|
+| Mesma Wi-Fi | `http://<ip-da-rede>:7777` (ex.: `http://192.168.0.12:7777`) |
+| Mesma tailnet, de qualquer rede | `http://<sua-maquina>.<tailnet>.ts.net:7777` (MagicDNS) |
+| Só você | `http://127.0.0.1:7777` |
+
+> **macOS:** na primeira vez, aceite o aviso de "conexões de entrada". Sem isso, os aparelhos da rede não
+> conseguem conectar.
+
+## ✨ Recursos
+
+- **Rápido.** Usa o servidor WebSocket e o SQLite nativos do Bun. Cada mensagem é gravada e entregue a todos em
+  cerca de 20 µs na mesma máquina.
+- **LAN + tailnet ao mesmo tempo.** Detecta o IP da Tailscale e o nome MagicDNS sozinho.
+- **Identidade pela Tailscale.** O servidor pergunta à Tailscale quem está conectando (`tailscale whois`), então
+  a tela de entrada já vem com nome, foto e dispositivo preenchidos, e ninguém se passa por outra pessoa.
+- **Uma pessoa, vários dispositivos.** Na tailnet, um login da Tailscale é um usuário só. As suas mensagens,
+  enviadas de qualquer aparelho, ficam do seu lado da conversa. Os outros veem você como uma pessoa só, com o
+  dispositivo indicado discretamente em cada mensagem.
+- **Conversa estilo mensageiro.** Você à direita e os outros à esquerda. Dá para responder, editar e apagar as
+  próprias mensagens. Tem indicador de "digitando…", lista de quem está online, histórico com rolagem infinita e
+  links clicáveis.
+- **Layout próprio para cada tamanho de tela** (celular, tablet e desktop), com menu de ações por toque no
+  celular.
+- **Modo escuro automático** que segue o sistema, com opção manual salva em cada dispositivo.
+- **Segurança.** Cada dispositivo tem um token próprio, guardado só como hash. O servidor confere quem é o dono
+  de cada mensagem, bloqueia conexões vindas de outros sites e limita mensagens por conexão.
+- **Tudo num arquivo só.** A interface web vai embutida no binário.
+
+## 🧰 Comandos
+
+```bash
+teiachat help              # lista de comandos
+teiachat <comando> --help  # detalhes de um comando
+teiachat menu              # menu interativo
 ```
-  🕸  teiachat 0.3.0  ·  db: data/teiachat.db
 
-  local    http://127.0.0.1:7777   (lo0)
-  LAN      http://192.168.0.12:7777   (en0)
-  tailnet  http://100.101.7.33:7777   (utun4)
-  tailnet  http://macbook.tail1234.ts.net:7777   (MagicDNS)
+| Comando | O que faz |
+|---|---|
+| `teiachat` ou `teiachat start` | sobe o servidor com o painel ao vivo |
+| `teiachat check` | testa LAN, tailnet e MagicDNS e mostra a identidade que o servidor enxerga |
+| `teiachat doctor` | diagnóstico completo (porta, Tailscale, firewall, banco, disco) com dica de correção |
+| `teiachat db backup` | cópia consistente do banco, mesmo com o servidor rodando |
+| `teiachat db restore <arquivo>` | restaura um backup, fazendo antes uma cópia de segurança do banco atual |
+| `teiachat db stats` · `teiachat db list` | números do banco · lista de backups |
+| `teiachat service install` | inicia junto com o login (launchd no macOS, systemd no Linux) |
+| `teiachat service status` · `logs` · `uninstall` | estado, logs e remoção do serviço |
+| `teiachat --version` | versão instalada |
+
+Todos aceitam `--json` (saída para scripts), `--yes` (sem perguntas) e `--plain` (sem animação, bom para logs).
+
+### Opções do servidor
+
+```bash
+teiachat start --host tailnet      # só acessível pela tailnet (identidade automática para todos)
+teiachat start --host local        # só esta máquina
+teiachat start --port 8080 --db ~/chat.db
 ```
 
-| flag | env | default | |
+| Opção | Variável | Padrão | Valores |
 |---|---|---|---|
-| `--port` | `TEIA_PORT` | `7777` | |
-| `--host` | `TEIA_HOST` | `all` | `all` (0.0.0.0), `tailnet`, `local`, or an IP |
-| `--db` | `TEIA_DB` | `data/teiachat.db` | SQLite file (WAL mode) |
+| `--host` | `TEIA_HOST` | `all` | `all` (LAN + tailnet), `tailnet`, `local` ou um IP |
+| `--port` | `TEIA_PORT` | `7777` | qualquer porta livre |
+| `--db` | `TEIA_DB` | `data/teiachat.db` | caminho do arquivo SQLite |
 
-## Single binary
+## 🔐 Identidade: LAN × tailnet
 
-```bash
-bun run build:mac        # dist/teiachat-macos-arm64  (M1/M2/M3/M4)
-bun run build            # current platform
-bun run build:linux | build:linux-arm | build:windows | build:mac-intel
-```
+| Acesso por | Quem você é | Tela de entrada |
+|---|---|---|
+| IP da tailnet ou MagicDNS | seu login da Tailscale | já preenchida; um segundo aparelho do mesmo login entra direto |
+| IP da LAN ou localhost | um token por navegador | você digita o nome (o dispositivo é detectado pelo navegador) |
 
-Copy the file anywhere and run it — HTML/CSS/JS are inside.
+Se você entrou primeiro pela LAN, essa identidade é unida à sua conta da Tailscale na primeira vez que o mesmo
+navegador acessar pela tailnet. Dica: compartilhe o endereço MagicDNS, assim todo mundo entra com identidade
+automática.
 
-### Keep it running on macOS (launchd)
+Para controlar quem acessa, use `--host tailnet` junto com as ACLs da Tailscale. Na LAN comum, qualquer pessoa
+que alcance a porta consegue entrar. Mais detalhes em [SECURITY.md](SECURITY.md).
 
-`~/Library/LaunchAgents/dev.teiachat.plist`:
+## 🛠️ Desenvolvimento
 
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>dev.teiachat</string>
-  <key>ProgramArguments</key><array>
-    <string>/usr/local/bin/teiachat</string>
-    <string>--db</string><string>/Users/YOU/.teiachat/chat.db</string>
-  </array>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-</dict></plist>
-```
+Requer [Bun](https://bun.sh) 1.2 ou mais novo.
 
 ```bash
-launchctl load ~/Library/LaunchAgents/dev.teiachat.plist
-```
-
-macOS will ask once to allow incoming connections — accept it, or LAN devices can't connect.
-
-## Protocol
-
-JSON over `ws://host:port/ws`. First frame must be `hello`.
-
-| client → server | |
-|---|---|
-| `{t:"hello", token?, name?, avatar?, device?, os?}` | join (after `intro`); omit `token` for a new device |
-| `{t:"profile", name?, avatar?, device?}` | update profile / this device's name |
-| `{t:"send", text, replyTo?}` | |
-| `{t:"edit", id, text}` | own messages only |
-| `{t:"delete", id}` | own messages only (soft delete) |
-| `{t:"history", before}` | older page (80 messages) |
-| `{t:"typing"}` · `{t:"ping", at}` | |
-
-| server → client | |
-|---|---|
-| `intro` | first frame: `{tailnet: {login, displayName, picture, host, os} \| null, existing}` |
-| `welcome` | `{me, device, token, users, devices, messages, hasMore, online: [{u, d:[deviceIds]}]}` |
-| `msg` / `edited` | `{msg}` — includes `reply` preview |
-| `deleted` | `{id}` |
-| `history` · `user` · `device` · `presence` · `typing` · `resync` · `pong` · `error` | |
-
-## Develop
-
-```bash
-bun dev          # watch mode
-bun test         # end-to-end tests with real WebSocket clients
+git clone https://github.com/mathvll/teiachat.git && cd teiachat
+./scripts/setup.sh   # instala Bun (se faltar) e dependências, verifica tudo e registra o comando `teia`
+teia                 # menu interativo
+teia start           # servidor + painel, direto do código
+bun dev              # servidor com recarga automática
+bun test             # testes de ponta a ponta com clientes WebSocket reais
 bun run typecheck
 ```
 
+No código-fonte, o CLI se chama `teia` e tem os mesmos comandos do `teiachat`, mais dois de desenvolvimento:
+
+| Comando | O que faz |
+|---|---|
+| `teia setup` | instala e verifica tudo em paralelo (com cache) |
+| `teia release [mac\|mac-intel\|linux\|linux-arm\|windows]` | gera os binários e o `SHA256SUMS` em `releases/v<versão>/` |
+
+**Publicar uma versão:** rode `teia release --bump patch`, faça o commit, depois
+`git tag vX.Y.Z && git push origin vX.Y.Z` (envie a tag sozinha). O GitHub Actions compila e publica a release.
+Detalhes em [DISTRIBUTING.md](DISTRIBUTING.md).
+
+<details>
+<summary>Estrutura de pastas</summary>
+
 ```
-src/server.ts   HTTP + WebSocket server, CLI
-src/db.ts       SQLite schema + prepared statements
-src/net.ts      LAN/tailnet interface detection
-src/tailscale.ts  identity via `tailscale whois` (cached)
-src/assets.ts   list of embedded web files (add new ones here)
-public/css/     tokens, base, compact (mobile+tablet), mobile, tablet, desktop
-public/js/      ES modules: main, state, theme, socket, render, composer, actions, profile
+teiachat/
+├── src/
+│   ├── server.ts      servidor HTTP + WebSocket
+│   ├── db.ts          SQLite: schema, migrações, consultas
+│   ├── tailscale.ts   identidade via `tailscale whois`
+│   ├── main.ts        entrada do binário `teiachat`
+│   └── cli/           CLI: start (painel), check, doctor, db, service, setup, release
+├── public/            interface web (JS sem build + CSS por dispositivo)
+├── test/              testes (bun test)
+├── scripts/           setup.sh (primeira instalação) · packaging.ts · set-owner.ts
+├── packaging/         fórmula Homebrew · manifesto Scoop
+├── install.sh         instalador macOS/Linux (install.ps1 para Windows)
+├── data/              banco + backups (fora do git)
+└── releases/          binários gerados (fora do git)
 ```
+</details>
 
-## Identity: LAN vs tailnet
+<details>
+<summary>Protocolo WebSocket</summary>
 
-| Access via | Who you are | Join screen |
-|---|---|---|
-| tailnet IP / MagicDNS | your Tailscale login (from `tailscale whois`) | pre-filled; a 2nd device of the same login joins silently |
-| LAN / localhost without Tailscale | a per-browser token | type a name (device guessed from the browser) |
+JSON em `ws://host:porta/ws`. O servidor envia `intro` primeiro, e o cliente responde com `hello`.
 
-A LAN identity is merged into your Tailscale account the first time the same browser connects through the tailnet.
-Tip: share the MagicDNS URL so everyone gets automatic identity.
+| cliente → servidor | |
+|---|---|
+| `{t:"hello", token?, name?, avatar?, device?, os?}` | entra no chat; sem `token`, cria um novo dispositivo |
+| `{t:"profile", name?, avatar?, device?}` | atualiza o perfil ou o nome deste dispositivo |
+| `{t:"send", text, replyTo?}` | envia uma mensagem |
+| `{t:"edit", id, text}` · `{t:"delete", id}` | só nas próprias mensagens |
+| `{t:"history", before}` | página anterior (80 mensagens) |
+| `{t:"typing"}` · `{t:"ping", at}` | |
 
-## Security
+| servidor → cliente | |
+|---|---|
+| `intro` | `{tailnet: {login, displayName, picture, host, os} \| null, existing}` |
+| `welcome` | `{me, device, token, users, devices, messages, hasMore, online}` |
+| `msg` / `edited` | `{msg}` com a prévia da resposta |
+| `deleted` | `{id}` |
+| `history` · `user` · `device` · `presence` · `typing` · `resync` · `pong` · `error` | |
+</details>
 
-See [SECURITY.md](SECURITY.md). Short version: use `--host tailnet` + Tailscale ACLs to control access; on a plain LAN anyone who reaches the port can join.
+## 📄 Licença e histórico
 
-## Changelog
-
-[CHANGELOG.md](CHANGELOG.md)
-
-## License
-
-MIT © Matheus (@mathvll)
+[MIT](LICENSE) © Matheus ([@mathvll](https://github.com/mathvll)) · mudanças de cada versão no
+[CHANGELOG](CHANGELOG.md)
