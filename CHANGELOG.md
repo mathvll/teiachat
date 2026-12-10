@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.4.2] — 2026-12-10
+
 ## [0.4.1] — 2026-12-10
 
 ### Added
@@ -140,7 +142,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Single-file binaries with the web client embedded (`bun run build:mac`, `build:windows`, …).
 - End-to-end tests with real WebSocket clients.
 
-[Unreleased]: https://github.com/mathvll/teiachat/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/mathvll/teiachat/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/mathvll/teiachat/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/mathvll/teiachat/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mathvll/teiachat/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/mathvll/teiachat/releases/tag/v0.3.0
