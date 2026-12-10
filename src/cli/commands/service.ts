@@ -4,11 +4,11 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { projectRoot } from "../config";
 import { type Flags, exec, pc, printJson, sym } from "../ui";
+import { IS_COMPILED, CLI } from "../../runtime";
 
 export const LABEL = "dev.teiachat";
 const UNIT = "teiachat";
 // Same detection as ../index (computed locally to avoid an import cycle).
-const IS_COMPILED = import.meta.dir.startsWith("/$bunfs") || import.meta.dir.includes("~BUN");
 
 export type ServiceSpec = {
   program: string[];
@@ -133,7 +133,7 @@ async function install(): Promise<string> {
     return plistPath();
   }
   if (process.platform === "linux") {
-    if (!Bun.which("systemctl")) throw new Error("systemd não encontrado — rode `teia start` por outro gerenciador (tmux, pm2…)");
+    if (!Bun.which("systemctl")) throw new Error(`systemd não encontrado — rode ${CLI} start por outro gerenciador (tmux, pm2…)`);
     mkdirSync(join(homedir(), ".config", "systemd", "user"), { recursive: true });
     writeFileSync(unitPath(), systemdUnit(s));
     await exec(["systemctl", "--user", "daemon-reload"]);
@@ -188,7 +188,7 @@ function windowsHelp() {
 }
 
 const HELP = `
-  ${pc.cyan("teia service")} ${pc.dim("<subcomando>")}  — iniciar o teiachat junto com o login
+  ${pc.cyan(`${CLI} service`)} ${pc.dim("<subcomando>")}  — iniciar o teiachat junto com o login
 
     install     instala e liga (launchd no macOS, systemd --user no Linux)
     uninstall   desliga e remove
@@ -207,7 +207,7 @@ export async function serviceCmd(f: Flags): Promise<number> {
         const st = await status();
         if (f.json) { printJson({ ok: true, ...st, file }); return 0; }
         console.log(`  ${sym.ok} serviço instalado ${pc.dim(file)}`);
-        console.log(`  ${st.running ? sym.ok : sym.warn} ${st.running ? `rodando (pid ${st.pid})` : "ainda não está rodando — veja teia service logs"}`);
+        console.log(`  ${st.running ? sym.ok : sym.warn} ${st.running ? `rodando (pid ${st.pid})` : `ainda não está rodando — veja ${CLI} service logs`}`);
         return 0;
       }
       case "uninstall": {
@@ -220,7 +220,7 @@ export async function serviceCmd(f: Flags): Promise<number> {
         const st = await status();
         if (f.json) { printJson({ ok: true, ...st }); return 0; }
         console.log(`\n  ${pc.bold("🕸  serviço")} ${pc.dim(st.platform)}`);
-        console.log(`  ${st.installed ? sym.ok : sym.skip} ${st.installed ? `instalado ${pc.dim(st.file ?? "")}` : `não instalado — ${pc.cyan("teia service install")}`}`);
+        console.log(`  ${st.installed ? sym.ok : sym.skip} ${st.installed ? `instalado ${pc.dim(st.file ?? "")}` : `não instalado — ${pc.cyan(`${CLI} service install`)}`}`);
         if (st.installed) console.log(`  ${st.running ? sym.ok : sym.warn} ${st.running ? `rodando (pid ${st.pid})` : "parado"}`);
         if (st.logs.length) console.log(pc.dim(`\n  últimas linhas do log:\n${st.logs.map((l) => "    " + l).join("\n")}`));
         console.log("");

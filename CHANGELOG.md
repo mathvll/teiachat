@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.4.1] — 2026-12-10
+
+### Added
+- `teiachat menu` opens the interactive menu from the installed binary (from source, `teia` alone already did).
+  `help` now also shows how to get per-command details (`<command> --help`).
+
+### Fixed
+- `teiachat service install` from the installed binary wrote a launchd/systemd entry pointing at Bun and the source
+  tree instead of the binary. Compiled mode is now detected the same way everywhere (`src/runtime.ts`).
+- Hints and error messages name the command you're actually using: `teiachat …` for the installed binary,
+  `teia …` from source. Previously the binary told you to run `teia check`.
+
 ## [0.4.0] — 2026-12-10
 
 ### Added
@@ -125,7 +137,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Single-file binaries with the web client embedded (`bun run build:mac`, `build:windows`, …).
 - End-to-end tests with real WebSocket clients.
 
-[Unreleased]: https://github.com/mathvll/teiachat/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/mathvll/teiachat/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/mathvll/teiachat/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/mathvll/teiachat/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/mathvll/teiachat/releases/tag/v0.3.0
 [0.2.0]: https://github.com/mathvll/teiachat/releases/tag/v0.2.0

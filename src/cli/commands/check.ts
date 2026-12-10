@@ -3,6 +3,7 @@ import { listAddrs } from "../../net";
 import { whois, selfDnsName } from "../../tailscale";
 import { loadConfig } from "../config";
 import { type Flags, opt, parallel, pc, printJson, table, sym, fmtMs } from "../ui";
+import { CLI } from "../../runtime";
 
 export type Probe = {
   label: string;
@@ -105,6 +106,6 @@ export async function check(f: Flags): Promise<number> {
     console.log(pc.dim(`\n  v${ok[0]!.version} · ${ok[0]!.online} online`));
   }
   const bad = results.length - ok.length;
-  console.log(bad ? `\n  ${sym.fail} ${bad} rota(s) com problema — o servidor está rodando? (${pc.cyan("teia start")})\n` : `\n  ${sym.ok} tudo certo\n`);
+  console.log(bad ? `\n  ${sym.fail} ${bad} rota(s) com problema — o servidor está rodando? (${pc.cyan(`${CLI} start`)})\n` : `\n  ${sym.ok} tudo certo\n`);
   return bad ? 1 : 0;
 }

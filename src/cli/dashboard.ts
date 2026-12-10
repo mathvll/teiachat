@@ -4,6 +4,7 @@ import { renderUnicodeCompact } from "uqr";
 import type { Device, User } from "../db";
 import type { createServer, ServerEvent } from "../server";
 import { pc } from "./ui";
+import { CLI } from "../runtime";
 
 export type Endpoint = { kind: "magicdns" | "tailnet" | "lan" | "local" | "custom"; url: string; iface: string };
 
@@ -276,7 +277,7 @@ export function dashboard(o: DashboardOptions): Promise<void> {
   async function backup() {
     const { commands } = await import("./commands/index");
     const cmd = (commands as Record<string, { run: (a: string[]) => Promise<number> } | undefined>).db;
-    if (!cmd) return say("backup: em breve (teia db)");
+    if (!cmd) return say(`backup: em breve (${CLI} db)`);
     say("fazendo backup…");
     // capture whatever the command prints so it doesn't scribble over the dashboard
     const captured: string[] = [];

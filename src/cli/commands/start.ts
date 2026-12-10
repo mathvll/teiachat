@@ -7,6 +7,7 @@ import { VERSION } from "../../version";
 import { loadConfig, dbPath as configDbPath } from "../config";
 import { type Flags, interactive, opt, pc } from "../ui";
 import { dashboard, type Endpoint } from "../dashboard";
+import { CLI } from "../../runtime";
 
 export type HostResolution = { hostname: string; error?: string };
 
@@ -82,7 +83,7 @@ export async function start(f: Flags): Promise<number> {
     app = createServer({ port, hostname: host.hostname, dbPath: db, onEvent: (e) => { for (const l of listeners) l(e); } });
   } catch (e: any) {
     const msg = String(e?.message ?? e);
-    console.error(`${pc.red("✗")} não consegui subir na porta ${port}: ${/in use|EADDRINUSE/i.test(msg) ? "porta em uso (o teiachat já está rodando? teia check)" : msg}`);
+    console.error(`${pc.red("✗")} não consegui subir na porta ${port}: ${/in use|EADDRINUSE/i.test(msg) ? `porta em uso — o teiachat já está rodando? (${CLI} check)` : msg}`);
     return 1;
   }
   const awake = stayAwake();

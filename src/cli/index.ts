@@ -19,7 +19,8 @@ export function help() {
   const list = available();
   const w = Math.max(...list.map((c) => c.name.length));
   for (const c of list) console.log(`    ${pc.cyan(c.name.padEnd(w))}  ${c.summary}${c.usage ? pc.dim(`  ${c.usage}`) : ""}`);
-  console.log(`\n  ${pc.dim("opções globais: --json (saída p/ máquina) · --yes (sem perguntas) · --plain (sem animação) · --help")}\n`);
+  console.log(`\n  ${pc.dim(`${IS_COMPILED ? "teiachat" : "teia"} menu → menu interativo · <comando> --help → detalhes do comando`)}`);
+  console.log(`  ${pc.dim("opções globais: --json (saída p/ máquina) · --yes (sem perguntas) · --plain (sem animação) · --help")}\n`);
 }
 
 async function menu(): Promise<number> {
@@ -40,6 +41,7 @@ export async function cli(argv: string[]): Promise<number> {
     return menu();
   }
   if (name === "help") { help(); return 0; }
+  if (name === "menu") return interactive(f) ? menu() : (help(), 0);
   if (name === "version" || name === "--version" || name === "-v") { console.log(VERSION); return 0; }
   const cmd = commands[name];
   if (!cmd || (IS_COMPILED && cmd.devOnly)) {

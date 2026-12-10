@@ -1,6 +1,6 @@
 {
   "name": "teiachat",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "Real-time chat for your local network and Tailscale tailnet. WebSocket + SQLite, one binary, zero config.",
   "license": "MIT",

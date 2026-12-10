@@ -5,6 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } fr
 import { basename, dirname, join, resolve } from "node:path";
 import { dbPath, loadConfig } from "../config";
 import { type Flags, interactive, opt, pc, printJson, sym, table } from "../ui";
+import { CLI } from "../../runtime";
 
 /** Must match SCHEMA_VERSION in src/db.ts. */
 export const EXPECTED_SCHEMA = 2;
@@ -116,7 +117,7 @@ export function restoreFile(file: string, target: string): string | null {
 }
 
 const HELP = `
-  ${pc.cyan("teia db")} ${pc.dim("<subcomando>")}
+  ${pc.cyan(`${CLI} db`)} ${pc.dim("<subcomando>")}
 
     backup [--out arquivo]       cópia consistente (funciona com o servidor rodando)
     restore <arquivo> [--force]  substitui o banco (faz backup de segurança antes)
@@ -147,7 +148,7 @@ export async function dbCmd(f: Flags): Promise<number> {
 
       case "restore": {
         const src = args.find((a) => !a.startsWith("-") && a !== opt(f.raw, "out"));
-        if (!src) throw new Error("informe o arquivo: teia db restore <arquivo>");
+        if (!src) throw new Error(`informe o arquivo: ${CLI} db restore <arquivo>`);
         const from = resolve(src);
         validate(from);
         const force = f.raw.includes("--force");

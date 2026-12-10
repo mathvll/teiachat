@@ -7,6 +7,7 @@ import { tailscaleStatus } from "../../tailscale";
 import { dbPath, loadConfig, projectRoot } from "../config";
 import { type Flags, type Task, type TaskStatus, exec, parallel, pc, printJson, sym } from "../ui";
 import { EXPECTED_SCHEMA } from "./db";
+import { CLI } from "../../runtime";
 
 type Check = { status: TaskStatus; detail: string; fix?: string };
 const okc = (detail: string): Check => ({ status: "ok", detail });
@@ -37,7 +38,7 @@ export function checks(): Record<string, () => Promise<Check>> {
         const r = await fetch(`http://127.0.0.1:${cfg.port}/healthz`, { signal: AbortSignal.timeout(800) });
         const j: any = await r.json().catch(() => ({}));
         if (j?.version) return okc(`${cfg.port} · teiachat v${j.version} rodando (${j.online} online)`);
-        return failc(`${cfg.port} ocupada por outro programa`, `lsof -i :${cfg.port}  ou  teia start --port <outra>`);
+        return failc(`${cfg.port} ocupada por outro programa`, `lsof -i :${cfg.port}  ou  ${CLI} start --port <outra>`);
       } catch {
         // nothing answering HTTP: free, or something non-HTTP holds it
         try {
@@ -45,7 +46,7 @@ export function checks(): Record<string, () => Promise<Check>> {
           s.stop(true);
           return info(`${cfg.port} livre (servidor parado)`);
         } catch {
-          return failc(`${cfg.port} ocupada por outro programa`, `lsof -i :${cfg.port}  ou  teia start --port <outra>`);
+          return failc(`${cfg.port} ocupada por outro programa`, `lsof -i :${cfg.port}  ou  ${CLI} start --port <outra>`);
         }
       }
     },
@@ -82,9 +83,9 @@ export function checks(): Record<string, () => Promise<Check>> {
       try {
         const ok = (h.query("PRAGMA integrity_check").get() as any)?.integrity_check;
         const v = Number((h.query("PRAGMA user_version").get() as any).user_version);
-        if (ok !== "ok") return failc(`corrompido: ${ok}`, "teia db list  →  teia db restore <backup>");
+        if (ok !== "ok") return failc(`corrompido: ${ok}`, `${CLI} db list  →  ${CLI} db restore <backup>`);
         const kb = `${(size / 1024).toFixed(0)} KB`;
-        if (v < EXPECTED_SCHEMA) return warn(`${kb} · schema v${v} (atual v${EXPECTED_SCHEMA})`, "migra sozinho no próximo teia start (faça teia db backup antes)");
+        if (v < EXPECTED_SCHEMA) return warn(`${kb} · schema v${v} (atual v${EXPECTED_SCHEMA})`, `migra sozinho no próximo ${CLI} start (faça ${CLI} db backup antes)`);
         if (v > EXPECTED_SCHEMA) return failc(`${kb} · schema v${v} é mais novo que este teiachat`, "atualize o teiachat");
         return okc(`${kb} · schema v${v} · íntegro`);
       } finally {
