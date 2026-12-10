@@ -86,7 +86,7 @@ export async function setup(f: Flags): Promise<number> {
         },
       },
     ],
-    { live: !f.json && undefined },
+    { quiet: f.json },
   );
 
   const failed = results.filter((r) => r.status === "fail");

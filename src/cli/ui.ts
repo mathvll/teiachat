@@ -65,11 +65,12 @@ const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "
 const icon = (s: TaskStatus) => ({ ok: sym.ok, warn: sym.warn, fail: sym.fail, skip: sym.skip })[s];
 
 /**
- * Runs tasks concurrently. On a TTY shows one live line per task; otherwise prints each line when it finishes.
+ * Runs tasks concurrently. On a TTY shows one live line per task; otherwise prints each line when it finishes
+ * (`quiet` prints nothing — for --json).
  * Never throws: failures come back as status "fail".
  */
-export async function parallel(tasks: Task[], opts: { live?: boolean } = {}): Promise<TaskResult[]> {
-  const live = opts.live ?? isTTY();
+export async function parallel(tasks: Task[], opts: { live?: boolean; quiet?: boolean } = {}): Promise<TaskResult[]> {
+  const live = !opts.quiet && (opts.live ?? isTTY());
   const width = Math.max(...tasks.map((t) => t.title.length));
   const state = tasks.map((t) => ({ title: t.title, status: null as TaskStatus | null, detail: "", ms: 0, t0: performance.now() }));
   const line = (s: (typeof state)[number], frame: string) => {
@@ -105,7 +106,7 @@ export async function parallel(tasks: Task[], opts: { live?: boolean } = {}): Pr
         s.detail = String(e?.message ?? e).split("\n")[0]!.slice(0, 160);
       }
       s.ms = performance.now() - s.t0;
-      if (!live) console.log(line(s, ""));
+      if (!live && !opts.quiet) console.log(line(s, ""));
     }),
   );
 

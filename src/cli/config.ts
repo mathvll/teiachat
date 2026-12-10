@@ -1,9 +1,11 @@
 // Per-machine settings (data/config.json, git-ignored) and project paths.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { IS_COMPILED } from "../runtime";
 
 /** Repo root when running from source; current directory when running the compiled binary. */
 export function projectRoot(): string {
+  if (IS_COMPILED) return process.cwd(); // import.meta.dir would point at the build machine's checkout
   const fromSource = resolve(import.meta.dir, "../..");
   return existsSync(join(fromSource, "package.json")) ? fromSource : process.cwd();
 }
