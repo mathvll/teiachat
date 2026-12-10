@@ -1,6 +1,6 @@
 {
   "name": "teiachat",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Real-time chat for your local network and Tailscale tailnet. WebSocket + SQLite, one binary, zero config.",
   "license": "MIT",
@@ -8,6 +8,7 @@
   "type": "module",
   "module": "src/server.ts",
   "bin": {
+    "teia": "src/cli/index.ts",
     "teiachat": "src/server.ts"
   },
   "scripts": {
@@ -23,8 +24,9 @@
     "build:windows": "bun build src/server.ts --compile --minify --bytecode --target=bun-windows-x64 --outfile dist/teiachat-windows-x64.exe",
     "postinstall": "git config core.hooksPath .githooks 2>/dev/null || true",
     "setup": "./scripts/setup.sh",
-    "check": "bun scripts/check-connection.ts",
-    "release": "bun scripts/release.ts"
+    "check": "bun src/cli/index.ts check",
+    "release": "bun scripts/release.ts",
+    "teia": "bun src/cli/index.ts"
   },
   "engines": {
     "bun": ">=1.2"
@@ -32,5 +34,10 @@
   "devDependencies": {
     "@types/bun": "latest",
     "typescript": "^5.6.0"
+  },
+  "dependencies": {
+    "@clack/prompts": "^1.9.0",
+    "picocolors": "^1.1.1",
+    "uqr": "^0.1.3"
   }
 }

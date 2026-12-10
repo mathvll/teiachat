@@ -97,3 +97,32 @@ export async function selfDnsName(): Promise<string | null> {
     return null;
   }
 }
+
+export type TailscaleStatus = {
+  installed: boolean;
+  running: boolean;
+  version: string | null;
+  ip: string | null;
+  dns: string | null;
+  host: string | null;
+  login: string | null;
+};
+
+/** Local Tailscale state for setup/doctor/dashboard. Never throws. */
+export async function tailscaleStatus(): Promise<TailscaleStatus> {
+  const s: TailscaleStatus = { installed: false, running: false, version: null, ip: null, dns: null, host: null, login: null };
+  const out = await run(["status", "--json", "--peers=false"], 2500);
+  s.installed = bin != null;
+  if (!out) return s;
+  try {
+    const j = JSON.parse(out);
+    s.version = String(j.Version ?? "").split("-")[0] || null;
+    s.running = j.BackendState === "Running";
+    s.ip = j.Self?.TailscaleIPs?.find((x: string) => x.includes(".")) ?? null;
+    s.dns = String(j.Self?.DNSName ?? "").replace(/\.$/, "") || null;
+    s.host = s.dns?.split(".")[0] ?? null;
+    const uid = j.Self?.UserID;
+    s.login = (uid != null && j.User?.[uid]?.LoginName) || null;
+  } catch {}
+  return s;
+}

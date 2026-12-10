@@ -4,7 +4,8 @@ import { listAddrs } from "./net";
 import { whois, selfDnsName, normalizeIp, type Tailnet } from "./tailscale";
 import { ASSETS, contentType } from "./assets";
 
-export const VERSION = "0.3.0";
+export { VERSION } from "./version";
+import { VERSION } from "./version";
 const ROOM = "geral";
 const MAX_TEXT = 4000;
 const MAX_NAME = 32;
