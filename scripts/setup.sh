@@ -36,8 +36,9 @@ else
 fi
 
 if [ "${1:-}" != "--skip-tests" ]; then
-  bun run typecheck >/dev/null && ok "tipos"
-  bun test 2>&1 | tail -3
+  bunx tsc --noEmit && ok "tipos"
+  res="$(bun test 2>&1 | grep -E '^ *[0-9]+ (pass|fail)' | tr -s ' ' | tr '\n' ' ')"
+  case "$res" in *" 0 fail"*) ok "testes:$res" ;; *) warn "testes:$res"; bun test 2>&1 | tail -20; exit 1 ;; esac
 fi
 
 echo

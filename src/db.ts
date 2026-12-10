@@ -141,6 +141,7 @@ export function openDb(path: string) {
     touchDev: db.query(`UPDATE devices SET last_ip = ?, last_seen = ? WHERE id = ?`),
     adoptNode: db.query(`UPDATE devices SET ts_node = ?, os = ?, label = CASE WHEN label = 'navegador' THEN ? ELSE label END WHERE id = ?`),
     setDevLabel: db.query(`UPDATE devices SET label = ? WHERE id = ?`),
+    setDevOs: db.query(`UPDATE devices SET os = ? WHERE id = ?`),
     allDevices: db.query<Device, []>(`SELECT ${DEV_COLS} FROM devices`),
 
     mergeMsgs: db.query(`UPDATE messages SET user_id = ? WHERE user_id = ?`),
@@ -227,9 +228,14 @@ export function openDb(path: string) {
           }
         }
         if (o.tailnet && !known.tsNode) {
-          q.adoptNode.run(o.tailnet.node, o.tailnet.os, o.tailnet.host, known.id);
+          // Tailscale doesn't always report the OS (e.g. for the local node) → keep the browser's guess
+          const os = o.tailnet.os || o.os || known.os;
+          q.adoptNode.run(o.tailnet.node, os, o.tailnet.host, known.id);
           if (known.label === "navegador") known.label = o.tailnet.host;
-          known.os = o.tailnet.os;
+          known.os = os;
+        } else if (!known.os && o.os) {
+          q.setDevOs.run(o.os, known.id);
+          known.os = o.os;
         }
         q.touchDev.run(ip, Date.now(), known.id);
         return { user: publicUser(user), device: publicDev(known), token: o.token!, merged };

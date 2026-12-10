@@ -17,6 +17,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
     `SHA256SUMS`.
 - `releases/` folder for local build output (git-ignored except its README).
 
+### Fixed
+- When Tailscale doesn't report a device's OS (seen for the local node on macOS), the browser's guess is kept
+  instead of being overwritten with an empty value, so the device icon stays correct.
+- Cleaner `setup.sh` output (a single pass/fail test line) and no trailing separator in `bun run check` when the OS
+  is unknown.
+
 ## [0.3.0] — 2026-12-10
 
 ### Added

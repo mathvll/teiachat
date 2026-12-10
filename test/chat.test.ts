@@ -251,3 +251,11 @@ test("rate limit kicks in when enabled", async () => {
   ws.close();
   limited.stop();
 });
+
+test("empty Tailscale OS keeps the browser's guess", async () => {
+  const lan = await client({ name: "Zé", os: "iOS", device: "iPhone" });
+  lan.ws.close();
+  const back = await client({ token: lan.token, os: "iOS" }, { ...ts("ze@x.com", "iphone-ze", ""), os: "" });
+  expect(back.device.os).toBe("iOS");
+  back.ws.close();
+});

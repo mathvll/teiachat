@@ -37,7 +37,7 @@ function socket(url: string): Promise<{ ok: boolean; ms: number; identity?: stri
       const m = JSON.parse(String(e.data));
       if (m.t !== "intro") return;
       const t = m.tailnet;
-      done({ ok: true, identity: t ? `${t.login ?? "(sem usuário)"} · ${t.host} · ${t.os}` : "— (sem Tailscale nesta rota)" });
+      done({ ok: true, identity: t ? [t.login ?? "(sem usuário)", t.host, t.os].filter(Boolean).join(" · ") : "— (sem Tailscale nesta rota)" });
     };
     ws.onerror = () => done({ ok: false, error: "falhou" });
   });
