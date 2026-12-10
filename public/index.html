@@ -3,41 +3,111 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-  <meta name="theme-color" content="#0e1014" />
+  <meta name="theme-color" content="#f7f8fa" />
   <title>teiachat</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🕸</text></svg>" />
-  <link rel="stylesheet" href="/style.css" />
+
+  <!-- Theme before first paint (no flash): saved choice, else the device setting. -->
+  <script>
+    (function () {
+      var t = null;
+      try { t = localStorage.getItem("teia.theme"); } catch (e) {}
+      if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.dataset.theme = t;
+      document.documentElement.className = "no-anim";
+    })();
+  </script>
+
+  <!-- Shared -->
+  <link rel="stylesheet" href="/css/tokens.css" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <!-- Per device: each file only applies at its own width -->
+  <link rel="stylesheet" href="/css/compact.css" media="(max-width: 1023.98px)" />
+  <link rel="stylesheet" href="/css/mobile.css" media="(max-width: 639.98px)" />
+  <link rel="stylesheet" href="/css/tablet.css" media="(min-width: 640px) and (max-width: 1023.98px)" />
+  <link rel="stylesheet" href="/css/desktop.css" media="(min-width: 1024px)" />
 </head>
 <body>
-  <header class="top">
-    <div class="brand">🕸 <b>teiachat</b></div>
-    <button id="onlineBtn" class="pill" title="Quem está online"><span class="dot"></span><span id="onlineCount">0</span> online</button>
-    <div class="spacer"></div>
-    <span id="latency" class="muted small" title="Latência até o servidor"></span>
-    <span id="conn" class="conn off" title="Conexão"></span>
-    <button id="meBtn" class="pill me" title="Mudar seu nome"></button>
-  </header>
+  <div class="app">
+    <!-- Sidebar: fixed column on desktop, slide-in drawer on tablet/mobile -->
+    <aside id="sidebar" class="sidebar" aria-label="Painel">
+      <div class="sb-head">
+        <span class="logo">🕸</span>
+        <div class="sb-title"><b>teiachat</b><small id="version" class="muted"></small></div>
+        <button class="icon-btn sb-close" data-close-drawer title="Fechar">✕</button>
+      </div>
 
-  <aside id="onlinePanel" class="panel" hidden></aside>
+      <nav class="sb-section">
+        <h3>Canais</h3>
+        <div class="channel active"><span>#</span> geral</div>
+      </nav>
 
-  <main id="scroller" class="scroller">
-    <div id="loadMore" class="load-more" hidden>carregando…</div>
-    <div id="list" class="list" role="log" aria-live="polite"></div>
-  </main>
+      <section class="sb-section grow">
+        <h3>Online — <span class="online-count">0</span></h3>
+        <ul id="onlineList" class="people"></ul>
+      </section>
 
-  <button id="jump" class="jump" hidden>↓ novas mensagens</button>
+      <footer class="sb-foot">
+        <button class="me-card" data-edit-name title="Mudar seu nome">
+          <span class="avatar me-avatar"></span>
+          <span class="me-text"><b class="me-name">…</b><small class="muted">editar nome</small></span>
+        </button>
+        <div class="sb-row">
+          <span class="status"><span class="conn off"></span><span class="latency muted small"></span></span>
+          <button class="theme-btn chip" data-theme-toggle></button>
+        </div>
+      </footer>
+    </aside>
+    <div id="scrim" class="scrim" data-close-drawer></div>
 
-  <footer class="composer">
-    <div id="ctx" class="ctx" hidden>
-      <span id="ctxLabel"></span>
-      <button id="ctxCancel" class="icon" title="Cancelar (Esc)">✕</button>
+    <section class="chat">
+      <header class="top">
+        <button class="icon-btn compact-only" data-open-drawer title="Menu">☰</button>
+        <div class="room">
+          <b># geral</b>
+          <button class="room-sub" data-open-drawer><span class="dot"></span><span class="online-count">0</span> online</button>
+        </div>
+        <div class="spacer"></div>
+        <span class="status compact-only"><span class="latency muted small"></span><span class="conn off"></span></span>
+        <button class="theme-btn icon-btn compact-only" data-theme-toggle></button>
+        <button class="avatar me-avatar compact-only" data-edit-name title="Mudar seu nome"></button>
+      </header>
+
+      <main id="scroller" class="scroller">
+        <div id="loadMore" class="load-more" hidden>carregando…</div>
+        <div id="list" class="list" role="log" aria-live="polite"></div>
+      </main>
+
+      <button id="jump" class="jump" hidden>↓ novas mensagens</button>
+
+      <footer class="composer">
+        <div id="ctx" class="ctx" hidden>
+          <span id="ctxLabel"></span>
+          <button id="ctxCancel" class="icon-btn" title="Cancelar (Esc)">✕</button>
+        </div>
+        <div id="typing" class="typing"></div>
+        <form id="form" class="composer-row">
+          <textarea id="input" rows="1" autocomplete="off" enterkeyhint="send"></textarea>
+          <button id="sendBtn" class="send" type="submit" title="Enviar" aria-label="Enviar">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6l-.01 6.53L15 12 3.39 13.87z"/></svg>
+          </button>
+        </form>
+      </footer>
+    </section>
+  </div>
+
+  <!-- Touch devices: message actions as a bottom sheet -->
+  <div id="sheet" class="sheet" hidden>
+    <div class="sheet-scrim" data-close-sheet></div>
+    <div class="sheet-card" role="menu">
+      <div id="sheetPreview" class="sheet-preview"></div>
+      <button data-sheet="reply">↩︎ Responder</button>
+      <button data-sheet="copy">⧉ Copiar texto</button>
+      <button data-sheet="edit" data-mine>✎ Editar</button>
+      <button data-sheet="delete" data-mine class="danger">🗑 Apagar</button>
+      <button data-close-sheet class="cancel">Cancelar</button>
     </div>
-    <div id="typing" class="typing"></div>
-    <form id="form" class="row">
-      <textarea id="input" rows="1" placeholder="Mensagem…  (Enter envia · Shift+Enter quebra linha · ↑ edita a última)" autocomplete="off"></textarea>
-      <button id="sendBtn" class="send" type="submit" title="Enviar">➤</button>
-    </form>
-  </footer>
+  </div>
 
   <dialog id="nameDlg">
     <form method="dialog" id="nameForm">
@@ -47,6 +117,6 @@
     </form>
   </dialog>
 
-  <script src="/app.js" type="module"></script>
+  <script type="module" src="/js/main.js"></script>
 </body>
 </html>

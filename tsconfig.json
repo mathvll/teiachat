@@ -11,5 +11,5 @@
     "allowImportingTsExtensions": true,
     "noUncheckedIndexedAccess": true
   },
-  "include": ["src", "test", "src/assets.d.ts"]
+  "include": ["src", "test", "src/env.d.ts"]
 }

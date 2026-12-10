@@ -1,0 +1,57 @@
+/* Design tokens. Theme is resolved by JS into <html data-theme="light|dark">. */
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, Roboto, sans-serif;
+  --radius-s: 8px;
+  --radius: 12px;
+  --radius-l: 18px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --sidebar-w: 268px;
+  --header-h: 56px;
+
+  /* light */
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --surface-3: #e4e7ed;
+  --line: #e2e5eb;
+  --fg: #171a21;
+  --fg-2: #4a5263;
+  --muted: #7a8294;
+  --accent: #4f6cf7;
+  --accent-fg: #ffffff;
+  --accent-soft: #e8ecff;
+  --bubble-in: #ffffff;
+  --bubble-out: #4f6cf7;
+  --bubble-out-fg: #ffffff;
+  --danger: #dc3b3b;
+  --ok: #1fb57a;
+  --warn: #e3a008;
+  --shadow: 0 1px 2px #0000000d, 0 8px 24px #0000000f;
+  --shadow-l: 0 18px 50px #00000026;
+  --scrim: #0f121866;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #0d0f13;
+  --surface: #15181e;
+  --surface-2: #1c2028;
+  --surface-3: #262b35;
+  --line: #242934;
+  --fg: #e7e9ee;
+  --fg-2: #b4bac6;
+  --muted: #858d9d;
+  --accent: #7c95ff;
+  --accent-fg: #0d0f13;
+  --accent-soft: #1e2540;
+  --bubble-in: #1c2028;
+  --bubble-out: #3d56d6;
+  --bubble-out-fg: #ffffff;
+  --danger: #ff6b6b;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --shadow: 0 1px 2px #0000004d, 0 8px 24px #00000040;
+  --shadow-l: 0 18px 50px #00000080;
+  --scrim: #000000a0;
+  color-scheme: dark;
+}

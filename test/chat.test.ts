@@ -109,6 +109,7 @@ test("serves the web client", async () => {
   const res = await fetch(`http://127.0.0.1:${app.server.port}/`);
   expect(res.status).toBe(200);
   expect(await res.text()).toContain("teiachat");
+  for (const p of ["/css/mobile.css", "/js/main.js"]) expect((await fetch(`http://127.0.0.1:${app.server.port}${p}`)).status).toBe(200);
 });
 
 test("latency: 1000 sequential round-trips", async () => {

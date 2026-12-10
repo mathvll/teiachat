@@ -1,0 +1,52 @@
+// Every web-client file is imported here so `bun build --compile` embeds it in the binary.
+// Adding a file to public/? Add one line below.
+import indexHtml from "../public/index.html" with { type: "file" };
+
+import tokensCss from "../public/css/tokens.css" with { type: "file" };
+import baseCss from "../public/css/base.css" with { type: "file" };
+import compactCss from "../public/css/compact.css" with { type: "file" };
+import mobileCss from "../public/css/mobile.css" with { type: "file" };
+import tabletCss from "../public/css/tablet.css" with { type: "file" };
+import desktopCss from "../public/css/desktop.css" with { type: "file" };
+
+// @ts-ignore -- embedded as a file, not type-checked
+import mainJs from "../public/js/main.js" with { type: "file" };
+// @ts-ignore -- embedded as a file, not type-checked
+import stateJs from "../public/js/state.js" with { type: "file" };
+// @ts-ignore -- embedded as a file, not type-checked
+import themeJs from "../public/js/theme.js" with { type: "file" };
+// @ts-ignore -- embedded as a file, not type-checked
+import socketJs from "../public/js/socket.js" with { type: "file" };
+// @ts-ignore -- embedded as a file, not type-checked
+import renderJs from "../public/js/render.js" with { type: "file" };
+// @ts-ignore -- embedded as a file, not type-checked
+import composerJs from "../public/js/composer.js" with { type: "file" };
+// @ts-ignore -- embedded as a file, not type-checked
+import actionsJs from "../public/js/actions.js" with { type: "file" };
+
+const s = (p: unknown) => p as string;
+
+export const ASSETS: Record<string, string> = {
+  "/": s(indexHtml),
+  "/css/tokens.css": s(tokensCss),
+  "/css/base.css": s(baseCss),
+  "/css/compact.css": s(compactCss),
+  "/css/mobile.css": s(mobileCss),
+  "/css/tablet.css": s(tabletCss),
+  "/css/desktop.css": s(desktopCss),
+  "/js/main.js": s(mainJs),
+  "/js/state.js": s(stateJs),
+  "/js/theme.js": s(themeJs),
+  "/js/socket.js": s(socketJs),
+  "/js/render.js": s(renderJs),
+  "/js/composer.js": s(composerJs),
+  "/js/actions.js": s(actionsJs),
+};
+
+const TYPES: Record<string, string> = {
+  html: "text/html; charset=utf-8",
+  css: "text/css; charset=utf-8",
+  js: "text/javascript; charset=utf-8",
+};
+
+export const contentType = (path: string) => TYPES[path === "/" ? "html" : path.split(".").pop()!] ?? "application/octet-stream";

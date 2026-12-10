@@ -8,6 +8,8 @@ One binary, one SQLite file, zero config, no cloud.
 - 🏠 **LAN + tailnet** — listens on every interface by default; detects your Tailscale IP and MagicDNS name automatically.
 - 💬 Reply, edit and delete your own messages · typing indicator · who's online · history with infinite scroll · links.
 - 🔐 Per-device identity token (hashed in the DB), server-side ownership checks, origin check against cross-site WebSocket hijacking, per-socket rate limit.
+- 📱 Separate layouts for mobile, tablet and desktop (`public/css/{mobile,tablet,desktop}.css`), bottom-sheet actions on touch, drawer sidebar.
+- 🌗 Follows the device's light/dark setting; manual toggle (Auto → opposite → lock → Auto) is remembered per device.
 - 📦 Web client is embedded in the binary — nothing to install on the other devices, just open the URL.
 
 ## Run
@@ -23,7 +25,7 @@ bun start --port 8080 --db ~/teiachat.db
 It prints every URL people can use:
 
 ```
-  🕸  teiachat 0.1.0  ·  db: data/teiachat.db
+  🕸  teiachat 0.2.0  ·  db: data/teiachat.db
 
   local    http://127.0.0.1:7777   (lo0)
   LAN      http://192.168.0.12:7777   (en0)
@@ -103,7 +105,9 @@ bun run typecheck
 src/server.ts   HTTP + WebSocket server, CLI
 src/db.ts       SQLite schema + prepared statements
 src/net.ts      LAN/tailnet interface detection
-public/         web client (vanilla JS, no build step)
+src/assets.ts   list of embedded web files (add new ones here)
+public/css/     tokens, base, compact (mobile+tablet), mobile, tablet, desktop
+public/js/      ES modules: main, state, theme, socket, render, composer, actions
 ```
 
 ## Security notes

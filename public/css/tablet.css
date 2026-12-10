@@ -1,0 +1,13 @@
+/* Tablet (640–1023px): bubbles with more air, wider drawer, centered column. */
+:root { --header-h: 60px; }
+
+.sidebar { width: 340px; }
+.top { padding: 0 16px 0 10px; }
+
+.list { padding: 14px 0 10px; }
+.list, .composer > * { max-width: 820px; margin-inline: auto; }
+.msg { padding: 2px 20px; }
+.bubble { max-width: 68%; }
+
+.composer { padding: 4px 20px 16px; }
+.composer-row { border-radius: 22px; }

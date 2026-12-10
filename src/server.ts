@@ -2,12 +2,9 @@ import type { ServerWebSocket } from "bun";
 import { openDb, type Db, type UserRow } from "./db";
 import { listAddrs, tailnetDnsName } from "./net";
 
-// Embedded into the binary by `bun build --compile`; plain paths when run with `bun`.
-import indexHtml from "../public/index.html" with { type: "file" };
-import appJs from "../public/app.js" with { type: "file" };
-import styleCss from "../public/style.css" with { type: "file" };
+import { ASSETS, contentType } from "./assets";
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.2.0";
 const ROOM = "geral";
 const MAX_TEXT = 4000;
 const MAX_NAME = 32;
@@ -51,12 +48,6 @@ export function createServer(opts: Options = {}) {
   const broadcast = (payload: object) => server.publish(ROOM, JSON.stringify(payload));
   const presence = () => broadcast({ t: "presence", online: [...online.keys()] });
 
-  const files: Record<string, [string, string]> = {
-    "/": [indexHtml as unknown as string, "text/html; charset=utf-8"],
-    "/app.js": [appJs, "text/javascript; charset=utf-8"],
-    "/style.css": [styleCss, "text/css; charset=utf-8"],
-  };
-
   const server = Bun.serve<WsData>({
     port: opts.port ?? 7777,
     hostname: opts.hostname ?? "0.0.0.0",
@@ -80,8 +71,8 @@ export function createServer(opts: Options = {}) {
 
       if (url.pathname === "/healthz") return Response.json({ ok: true, version: VERSION, online: online.size });
 
-      const f = files[url.pathname];
-      if (f) return new Response(Bun.file(f[0]), { headers: { "content-type": f[1], "cache-control": "no-cache" } });
+      const f = ASSETS[url.pathname];
+      if (f) return new Response(Bun.file(f), { headers: { "content-type": contentType(url.pathname), "cache-control": "no-cache" } });
       return new Response("not found", { status: 404 });
     },
 
