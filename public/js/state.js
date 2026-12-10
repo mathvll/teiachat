@@ -7,13 +7,16 @@ export const store = {
 
 export const S = {
   me: null,
+  device: null,
+  intro: null,
   token: store.get("teia.token"),
   name: store.get("teia.name"),
   version: "",
   users: new Map(),
+  devices: new Map(),
   msgs: new Map(),
   order: [],
-  online: new Set(),
+  online: new Map(), // userId -> Set(deviceId)
   hasMore: false,
   loadingMore: false,
   replyTo: null,
@@ -31,10 +34,12 @@ export const E = {
   ctx: $("ctx"), ctxLabel: $("ctxLabel"), ctxCancel: $("ctxCancel"), typing: $("typing"),
   onlineList: $("onlineList"), version: $("version"),
   sheet: $("sheet"), sheetPreview: $("sheetPreview"),
-  nameDlg: $("nameDlg"), nameForm: $("nameForm"), nameInput: $("nameInput"),
+  profileDlg: $("profileDlg"), profileForm: $("profileForm"), profileTitle: $("profileTitle"), profileSubmit: $("profileSubmit"),
+  tsBadge: $("tsBadge"), avatarPreview: $("avatarPreview"), avatarChoose: $("avatarChoose"), avatarRemove: $("avatarRemove"),
+  avatarFile: $("avatarFile"), nameInput: $("nameInput"), deviceInput: $("deviceInput"),
   // elements that exist in both the sidebar and the compact header
   conns: all(".conn"), latencies: all(".latency"), onlineCounts: all(".online-count"),
-  meAvatars: all(".me-avatar"), meNames: all(".me-name"), themeBtns: all("[data-theme-toggle]"),
+  meAvatars: all(".me-avatar"), meNames: all(".me-name"), meDevices: all(".me-device"), themeBtns: all("[data-theme-toggle]"),
 };
 
 /** Touch-first device (phones, tablets): actions open a bottom sheet instead of a hover toolbar. */
@@ -47,3 +52,24 @@ export const initial = (name) => ([...(name || "?")][0] || "?").toUpperCase();
 export const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 export const hhmm = (ts) => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 export const oneLine = (s, n) => s.replace(/\s+/g, " ").slice(0, n);
+
+// ---------- devices ----------
+const MOBILE_OS = /^(iOS|iPadOS|android)$/i;
+const SVG_PHONE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M8 1.5h8A2.5 2.5 0 0 1 18.5 4v16a2.5 2.5 0 0 1-2.5 2.5H8A2.5 2.5 0 0 1 5.5 20V4A2.5 2.5 0 0 1 8 1.5Zm0 2a.5.5 0 0 0-.5.5v16c0 .28.22.5.5.5h8a.5.5 0 0 0 .5-.5V4a.5.5 0 0 0-.5-.5h-1.3l-.5 1h-3.4l-.5-1H8Z"/></svg>`;
+const SVG_LAPTOP = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 4h14a1.5 1.5 0 0 1 1.5 1.5V15h-17V5.5A1.5 1.5 0 0 1 5 4Zm.5 2v7h13V6h-13ZM1.5 16.5h21v.5a2.5 2.5 0 0 1-2.5 2.5H4A2.5 2.5 0 0 1 1.5 17v-.5Z"/></svg>`;
+
+export const deviceIcon = (os) => (MOBILE_OS.test(os || "") ? SVG_PHONE : SVG_LAPTOP);
+export const device = (id) => S.devices.get(id) ?? { id, userId: null, label: "", os: "" };
+
+/** Best guess of this device when Tailscale can't tell us (LAN access). */
+export function guessDevice() {
+  const ua = navigator.userAgent;
+  const touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+  if (/iPhone/.test(ua)) return { label: "iPhone", os: "iOS" };
+  if (/iPad/.test(ua) || touchMac) return { label: "iPad", os: "iPadOS" };
+  if (/Android/.test(ua)) return { label: /Mobile/.test(ua) ? "Android" : "Tablet Android", os: "android" };
+  if (/Windows/.test(ua)) return { label: "Windows", os: "windows" };
+  if (/Macintosh|Mac OS X/.test(ua)) return { label: "Mac", os: "macOS" };
+  if (/Linux/.test(ua)) return { label: "Linux", os: "linux" };
+  return { label: "navegador", os: "" };
+}

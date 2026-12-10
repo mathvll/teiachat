@@ -48,9 +48,9 @@
       </section>
 
       <footer class="sb-foot">
-        <button class="me-card" data-edit-name title="Mudar seu nome">
+        <button class="me-card" data-edit-name title="Editar perfil">
           <span class="avatar me-avatar"></span>
-          <span class="me-text"><b class="me-name">…</b><small class="muted">editar nome</small></span>
+          <span class="me-text"><b class="me-name">…</b><small class="muted me-device">editar perfil</small></span>
         </button>
         <div class="sb-row">
           <span class="status"><span class="conn off"></span><span class="latency muted small"></span></span>
@@ -70,7 +70,7 @@
         <div class="spacer"></div>
         <span class="status compact-only"><span class="latency muted small"></span><span class="conn off"></span></span>
         <button class="theme-btn icon-btn compact-only" data-theme-toggle></button>
-        <button class="avatar me-avatar compact-only" data-edit-name title="Mudar seu nome"></button>
+        <button class="avatar me-avatar compact-only" data-edit-name title="Editar perfil"></button>
       </header>
 
       <main id="scroller" class="scroller">
@@ -109,11 +109,25 @@
     </div>
   </div>
 
-  <dialog id="nameDlg">
-    <form method="dialog" id="nameForm">
-      <h2>Como você quer aparecer?</h2>
-      <input id="nameInput" maxlength="32" placeholder="Seu nome" required autofocus />
-      <button class="primary">Entrar</button>
+  <dialog id="profileDlg">
+    <form method="dialog" id="profileForm" class="setup">
+      <h2 id="profileTitle">Bem-vindo ao teiachat</h2>
+      <div id="tsBadge" class="ts-badge" hidden></div>
+      <div class="pick">
+        <button type="button" id="avatarPreview" class="avatar big" title="Escolher foto"></button>
+        <div class="pick-actions">
+          <button type="button" id="avatarChoose" class="link">Escolher foto</button>
+          <button type="button" id="avatarRemove" class="link muted">Remover foto</button>
+          <input type="file" id="avatarFile" accept="image/*" hidden />
+        </div>
+      </div>
+      <label class="field">Seu nome
+        <input id="nameInput" maxlength="32" placeholder="Como você quer aparecer" required autocomplete="nickname" />
+      </label>
+      <label class="field">Este dispositivo <span class="hint">aparece discreto nas suas mensagens</span>
+        <input id="deviceInput" maxlength="32" placeholder="ex.: macbook, iphone" />
+      </label>
+      <button class="primary" id="profileSubmit">Entrar</button>
     </form>
   </dialog>
 

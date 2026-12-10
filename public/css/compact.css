@@ -18,45 +18,7 @@ body.drawer-open .scrim { opacity: 1; pointer-events: auto; }
 
 .top .avatar { width: 32px; height: 32px; font-size: 13px; }
 
-/* ---------- bubbles ---------- */
-.msg { gap: 8px; padding: 1px 12px; align-items: flex-end; }
-.msg.head { margin-top: 10px; }
-.msg > .avatar { width: 30px; height: 30px; font-size: 12px; margin: 0 0 2px; }
-.msg:not(.head) > .avatar { visibility: hidden; height: 0; }
-.msg.mine { flex-direction: row-reverse; }
-.msg.mine > .avatar { display: none; }
-
-.bubble {
-  flex: 0 1 auto; max-width: min(78%, 560px);
-  padding: 7px 11px 6px; border-radius: 18px;
-  background: var(--bubble-in); box-shadow: 0 1px 1px #0000000f;
-  border: 1px solid var(--line);
-}
-.msg.mine .bubble {
-  background: var(--bubble-out); color: var(--bubble-out-fg); border-color: transparent;
-}
-/* Tail corners follow grouping */
-.msg.head:not(.mine) .bubble { border-top-left-radius: 6px; }
-.msg.head.mine .bubble { border-top-right-radius: 6px; }
-
-.meta .time { display: none; }
-.msg.mine .meta { display: none; }
-.name { font-size: 13px; }
-
-.btime {
-  display: inline-block; float: right; margin: 6px 0 -4px 10px;
-  font-size: 10.5px; color: var(--muted); line-height: 1;
-}
-.msg.mine .btime, .msg.mine .edited { color: color-mix(in srgb, var(--bubble-out-fg) 70%, transparent); }
-.msg.mine .body a { color: inherit; text-decoration: underline; }
-.msg.mine .quote { border-color: color-mix(in srgb, var(--bubble-out-fg) 70%, transparent); color: color-mix(in srgb, var(--bubble-out-fg) 75%, transparent); }
-.msg.mine .quote b { color: var(--bubble-out-fg); }
-.msg.deleted .bubble { background: transparent; border: 1px dashed var(--line); box-shadow: none; }
-.msg.mine.deleted .bubble { color: var(--muted); }
-
-.quote { margin: 2px 0 4px; padding: 4px 8px; border-radius: 8px; background: color-mix(in srgb, var(--fg) 6%, transparent); }
-
-.stamp, .actions { display: none !important; }
-.msg.flash .bubble { animation: pop .5s var(--ease); }
-@keyframes pop { 40% { transform: scale(1.03); } }
-.msg.flash { animation: none; }
+/* bubbles are shared (base.css); compact only tightens spacing */
+.msg { padding: 1px 10px; }
+.bubble { max-width: 80%; }
+.actions { display: none !important; }

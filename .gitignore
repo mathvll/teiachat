@@ -1,7 +1,28 @@
+# deps & builds
 node_modules/
 dist/
+*.tsbuildinfo
+
+# local data (chat history, tokens)
 data/
 *.db
 *.db-wal
 *.db-shm
+*.sqlite
+
+# env & secrets
+.env
+.env.*
+!.env.example
+
+# OS / editors
 .DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+
+# logs
+*.log
+npm-debug.log*

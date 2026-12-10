@@ -1,5 +1,5 @@
 // DOM rendering: message list, online list, header bits. No socket logic here.
-import { E, S, user, initial, sameDay, hhmm, oneLine } from "./state.js";
+import { E, S, user, device, deviceIcon, initial, sameDay, hhmm, oneLine } from "./state.js";
 
 const GROUP_MS = 5 * 60_000;
 
@@ -19,21 +19,25 @@ function dayEl(ts) {
 
 export function paintAvatar(el, u) {
   el.textContent = initial(u.name);
-  el.style.background = u.color;
+  el.style.backgroundColor = u.color;
+  el.style.backgroundImage = u.avatar ? `url(${JSON.stringify(u.avatar)})` : "";
+  el.classList.toggle("img", !!u.avatar);
 }
 
-function msgEl(m, prev) {
+/** Same sender, close in time, same day → one visual group. */
+const grouped = (a, b) => !!a && !!b && a.userId === b.userId && b.createdAt - a.createdAt <= GROUP_MS && sameDay(a.createdAt, b.createdAt);
+
+function msgEl(m, prev, next) {
   const el = document.createElement("div");
   el.className = "msg";
   el.dataset.id = m.id;
   el.dataset.user = m.userId;
-  const head = !prev || prev.userId !== m.userId || m.createdAt - prev.createdAt > GROUP_MS || !sameDay(prev.createdAt, m.createdAt);
-  if (head) el.classList.add("head");
+  if (!grouped(prev, m)) el.classList.add("head");
+  if (!grouped(m, next)) el.classList.add("tail");
   el.innerHTML =
     `<div class="avatar"></div>` +
-    `<div class="bubble"><div class="meta"><span class="name"></span><span class="time"></span></div>` +
-    `<div class="q"></div><div class="body"></div></div>` +
-    `<span class="stamp"></span><div class="actions"></div>`;
+    `<div class="bubble"><div class="meta"><span class="name"></span></div><div class="q"></div><div class="body"></div></div>` +
+    `<div class="actions"></div>`;
   fill(el, m);
   return el;
 }
@@ -49,10 +53,6 @@ export function fill(el, m) {
   const nm = el.querySelector(".name");
   nm.textContent = u.name;
   nm.style.color = u.color;
-  const t = el.querySelector(".time");
-  t.textContent = hhmm(m.createdAt);
-  t.title = new Date(m.createdAt).toLocaleString();
-  el.querySelector(".stamp").textContent = hhmm(m.createdAt);
 
   const q = el.querySelector(".q");
   q.replaceChildren(...(m.reply ? [quoteEl(m.reply)] : []));
@@ -70,10 +70,20 @@ export function fill(el, m) {
       body.append(s);
     }
   }
-  // time inside the bubble (only visible in the compact layouts)
+  // footer: device + time
   const bt = document.createElement("span");
   bt.className = "btime";
-  bt.textContent = hhmm(m.createdAt);
+  bt.title = new Date(m.createdAt).toLocaleString();
+  const d = m.deviceId ? device(m.deviceId) : null;
+  if (d?.label && !m.deletedAt) {
+    const dev = document.createElement("span");
+    dev.className = "dev";
+    dev.innerHTML = deviceIcon(d.os);
+    dev.append(" " + d.label);
+    dev.title = `enviado de ${d.label}`;
+    bt.append(dev);
+  }
+  bt.append(hhmm(m.createdAt));
   body.append(bt);
 
   el.querySelector(".actions").innerHTML =
@@ -116,13 +126,12 @@ function linkify(node, text) {
 
 export function renderAll() {
   const frag = document.createDocumentFragment();
-  let prev = null;
-  for (const id of S.order) {
-    const m = S.msgs.get(id);
+  const msgs = S.order.map((id) => S.msgs.get(id));
+  msgs.forEach((m, i) => {
+    const prev = msgs[i - 1];
     if (!prev || !sameDay(prev.createdAt, m.createdAt)) frag.append(dayEl(m.createdAt));
-    frag.append(msgEl(m, prev));
-    prev = m;
-  }
+    frag.append(msgEl(m, prev, msgs[i + 1]));
+  });
   E.list.replaceChildren(frag);
   E.loadMore.hidden = !S.hasMore;
 }
@@ -131,7 +140,8 @@ export function append(m) {
   const prev = S.msgs.get(S.order[S.order.length - 1]);
   S.order.push(m.id);
   if (!prev || !sameDay(prev.createdAt, m.createdAt)) E.list.append(dayEl(m.createdAt));
-  E.list.append(msgEl(m, prev));
+  if (grouped(prev, m)) E.list.querySelector(`.msg[data-id="${prev.id}"]`)?.classList.remove("tail");
+  E.list.append(msgEl(m, prev, null));
 }
 
 export function refresh(id) {
@@ -148,27 +158,47 @@ export function refreshUser(id) {
   E.list.querySelectorAll(`.msg[data-user="${id}"]`).forEach((el) => fill(el, S.msgs.get(+el.dataset.id)));
 }
 
+export function refreshDevice(id) {
+  for (const m of S.msgs.values()) {
+    if (m.deviceId !== id) continue;
+    const el = E.list.querySelector(`.msg[data-id="${m.id}"]`);
+    if (el) fill(el, m);
+  }
+}
+
 export function renderMe() {
   if (!S.me) return;
   for (const a of E.meAvatars) paintAvatar(a, S.me);
   for (const n of E.meNames) n.textContent = S.me.name;
+  for (const d of E.meDevices) d.textContent = S.device ? `${S.device.label} · editar perfil` : "editar perfil";
   E.version.textContent = S.version ? `v${S.version}` : "";
 }
 
 export function renderOnline() {
   for (const c of E.onlineCounts) c.textContent = S.online.size;
-  const ids = [...S.online].sort((a, b) => (a === S.me?.id ? -1 : b === S.me?.id ? 1 : user(a).name.localeCompare(user(b).name)));
+  const me = S.me?.id;
+  const ids = [...S.online.keys()].sort((a, b) => (a === me ? -1 : b === me ? 1 : user(a).name.localeCompare(user(b).name)));
   E.onlineList.replaceChildren(
     ...ids.map((id) => {
       const u = user(id);
+      const devs = [...(S.online.get(id) ?? [])].map(device);
       const li = document.createElement("li");
       const av = document.createElement("span");
       av.className = "avatar";
       paintAvatar(av, u);
+      const who = document.createElement("span");
+      who.className = "who";
       const name = document.createElement("span");
       name.textContent = u.name;
-      li.append(av, name);
-      if (id === S.me?.id) {
+      const sub = document.createElement("small");
+      sub.textContent = devs.map((d) => d.label).filter(Boolean).join(", ");
+      who.append(name, sub);
+      const icons = document.createElement("span");
+      icons.className = "devs";
+      icons.innerHTML = devs.map((d) => deviceIcon(d.os)).join("");
+      icons.title = sub.textContent;
+      li.append(av, who, icons);
+      if (id === me) {
         const you = document.createElement("span");
         you.className = "you";
         you.textContent = "você";
@@ -177,6 +207,17 @@ export function renderOnline() {
       return li;
     }),
   );
+}
+
+let toastTimer;
+export function toast(text) {
+  document.querySelector(".toast")?.remove();
+  const t = document.createElement("div");
+  t.className = "toast";
+  t.textContent = text;
+  document.body.append(t);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.remove(), 3200);
 }
 
 export function setConn(state) {

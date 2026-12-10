@@ -1,11 +1,15 @@
 {
   "name": "teiachat",
-  "version": "0.2.0",
+  "version": "0.3.0",
+  "private": true,
   "description": "Real-time chat for your local network and Tailscale tailnet. WebSocket + SQLite, one binary, zero config.",
   "license": "MIT",
+  "author": "TBD — owner not decided (see PUBLISHING.md)",
   "type": "module",
   "module": "src/server.ts",
-  "bin": { "teiachat": "src/server.ts" },
+  "bin": {
+    "teiachat": "src/server.ts"
+  },
   "scripts": {
     "start": "bun src/server.ts",
     "dev": "bun --watch src/server.ts",
@@ -16,9 +20,12 @@
     "build:mac-intel": "bun build src/server.ts --compile --minify --bytecode --target=bun-darwin-x64 --outfile dist/teiachat-macos-x64",
     "build:linux": "bun build src/server.ts --compile --minify --bytecode --target=bun-linux-x64 --outfile dist/teiachat-linux-x64",
     "build:linux-arm": "bun build src/server.ts --compile --minify --bytecode --target=bun-linux-arm64 --outfile dist/teiachat-linux-arm64",
-    "build:windows": "bun build src/server.ts --compile --minify --bytecode --target=bun-windows-x64 --outfile dist/teiachat-windows-x64.exe"
+    "build:windows": "bun build src/server.ts --compile --minify --bytecode --target=bun-windows-x64 --outfile dist/teiachat-windows-x64.exe",
+    "postinstall": "git config core.hooksPath .githooks 2>/dev/null || true"
   },
-  "engines": { "bun": ">=1.2" },
+  "engines": {
+    "bun": ">=1.2"
+  },
   "devDependencies": {
     "@types/bun": "latest",
     "typescript": "^5.6.0"

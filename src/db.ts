@@ -1,70 +1,154 @@
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import type { Tailnet } from "./tailscale";
 
-export type UserRow = { id: string; name: string; color: string };
+/** A person. On a tailnet, one Tailscale login = one user, across all their devices. */
+export type User = { id: string; name: string; color: string; avatar: string | null };
+/** A browser/app instance belonging to a user. Each has its own secret token. */
+export type Device = { id: string; userId: string; label: string; os: string };
 
-export type MessageRow = {
+export type Reply = { id: number; userId: string; text: string; deleted: boolean } | null;
+export type Message = {
   id: number;
   userId: string;
+  deviceId: string | null;
   text: string;
   replyTo: number | null;
   createdAt: number;
   editedAt: number | null;
   deletedAt: number | null;
+  reply: Reply;
 };
 
-export type Reply = { id: number; userId: string; text: string; deleted: boolean } | null;
-export type Message = MessageRow & { reply: Reply };
+export type JoinInput = {
+  token?: string;
+  tailnet?: Tailnet | null;
+  name?: string;
+  avatar?: string | null;
+  deviceLabel?: string;
+  os?: string;
+  ip?: string;
+};
+export type JoinResult = { user: User; device: Device; token: string; merged: string | null };
 
-const COLORS = ["#f87171", "#fb923c", "#fbbf24", "#a3e635", "#34d399", "#22d3ee", "#60a5fa", "#a78bfa", "#f472b6", "#e879f9"];
+const COLORS = ["#ef4444", "#f97316", "#d97706", "#65a30d", "#059669", "#0891b2", "#2563eb", "#7c3aed", "#c026d3", "#db2777"];
+const SCHEMA_VERSION = 2;
 
 const sha256 = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex");
 const rid = (bytes: number) => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString("base64url");
+const pickColor = () => COLORS[Math.floor(Math.random() * COLORS.length)]!;
+
+function migrate(db: Database) {
+  const version = (db.query("PRAGMA user_version").get() as any).user_version as number;
+  if (version >= SCHEMA_VERSION) return;
+
+  const hasUsers = !!db.query(`SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'`).get();
+  const legacy = hasUsers && (db.query(`PRAGMA table_info(users)`).all() as any[]).some((c) => c.name === "token_hash");
+
+  db.exec("PRAGMA foreign_keys = OFF");
+  db.transaction(() => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS users_v2 (
+        id         TEXT PRIMARY KEY,
+        name       TEXT NOT NULL,
+        color      TEXT NOT NULL,
+        avatar     TEXT,
+        ts_login   TEXT UNIQUE,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS devices (
+        id         TEXT PRIMARY KEY,
+        user_id    TEXT NOT NULL REFERENCES users(id),
+        token_hash TEXT NOT NULL UNIQUE,
+        label      TEXT NOT NULL,
+        os         TEXT NOT NULL DEFAULT '',
+        ts_node    TEXT,
+        last_ip    TEXT,
+        last_seen  INTEGER,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS devices_user ON devices(user_id);
+    `);
+
+    if (legacy) {
+      // v1 → v2: every old user becomes a user with one device that keeps the old token.
+      db.exec(`
+        INSERT INTO users_v2 (id, name, color, created_at) SELECT id, name, color, created_at FROM users;
+        INSERT INTO devices (id, user_id, token_hash, label, created_at)
+          SELECT id || '-d', id, token_hash, 'navegador', created_at FROM users;
+        ALTER TABLE messages ADD COLUMN device_id TEXT REFERENCES devices(id);
+        UPDATE messages SET device_id = user_id || '-d';
+        DROP TABLE users;
+      `);
+    } else if (hasUsers) {
+      db.exec(`DROP TABLE users`); // empty pre-release table, nothing to keep
+    }
+    db.exec(`ALTER TABLE users_v2 RENAME TO users`);
+
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS messages (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id    TEXT NOT NULL REFERENCES users(id),
+        device_id  TEXT REFERENCES devices(id),
+        text       TEXT NOT NULL,
+        reply_to   INTEGER REFERENCES messages(id),
+        created_at INTEGER NOT NULL,
+        edited_at  INTEGER,
+        deleted_at INTEGER
+      );
+      PRAGMA user_version = ${SCHEMA_VERSION};
+    `);
+  })();
+  db.exec("PRAGMA foreign_keys = ON");
+}
 
 export function openDb(path: string) {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new Database(path, { create: true, strict: true });
 
-  // Tuned for a single-process chat: WAL + NORMAL sync is crash-safe and very fast.
+  // WAL + NORMAL sync: crash-safe and very fast for a single-process server.
   db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA synchronous = NORMAL;
-    PRAGMA foreign_keys = ON;
     PRAGMA temp_store = MEMORY;
     PRAGMA busy_timeout = 2000;
-
-    CREATE TABLE IF NOT EXISTS users (
-      id         TEXT PRIMARY KEY,
-      token_hash TEXT NOT NULL UNIQUE,
-      name       TEXT NOT NULL,
-      color      TEXT NOT NULL,
-      created_at INTEGER NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS messages (
-      id         INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_id    TEXT NOT NULL REFERENCES users(id),
-      text       TEXT NOT NULL,
-      reply_to   INTEGER REFERENCES messages(id),
-      created_at INTEGER NOT NULL,
-      edited_at  INTEGER,
-      deleted_at INTEGER
-    );
   `);
+  migrate(db);
+  db.exec("PRAGMA foreign_keys = ON");
 
+  const USER_COLS = `id, name, color, avatar`;
+  const DEV_COLS = `id, user_id AS userId, label, os`;
   const MSG_COLS = `
-    m.id, m.user_id AS userId, m.text, m.reply_to AS replyTo,
+    m.id, m.user_id AS userId, m.device_id AS deviceId, m.text, m.reply_to AS replyTo,
     m.created_at AS createdAt, m.edited_at AS editedAt, m.deleted_at AS deletedAt,
     r.id AS rId, r.user_id AS rUserId, substr(r.text, 1, 140) AS rText, r.deleted_at AS rDeleted`;
 
   const q = {
-    userByToken: db.query<UserRow, [string]>(`SELECT id, name, color FROM users WHERE token_hash = ?`),
-    insertUser: db.query(`INSERT INTO users (id, token_hash, name, color, created_at) VALUES (?, ?, ?, ?, ?)`),
-    renameUser: db.query(`UPDATE users SET name = ? WHERE id = ?`),
-    allUsers: db.query<UserRow, []>(`SELECT id, name, color FROM users`),
-    insertMsg: db.query<{ id: number }, [string, string, number | null, number]>(
-      `INSERT INTO messages (user_id, text, reply_to, created_at) VALUES (?, ?, ?, ?) RETURNING id`,
+    userById: db.query<User & { tsLogin: string | null }, [string]>(`SELECT ${USER_COLS}, ts_login AS tsLogin FROM users WHERE id = ?`),
+    userByLogin: db.query<User, [string]>(`SELECT ${USER_COLS} FROM users WHERE ts_login = ?`),
+    insertUser: db.query(`INSERT INTO users (id, name, color, avatar, ts_login, created_at) VALUES (?, ?, ?, ?, ?, ?)`),
+    setLogin: db.query(`UPDATE users SET ts_login = ? WHERE id = ?`),
+    setName: db.query(`UPDATE users SET name = ? WHERE id = ?`),
+    setAvatar: db.query(`UPDATE users SET avatar = ? WHERE id = ?`),
+    allUsers: db.query<User, []>(`SELECT ${USER_COLS} FROM users`),
+
+    devByToken: db.query<Device & { tsNode: string | null }, [string]>(`SELECT ${DEV_COLS}, ts_node AS tsNode FROM devices WHERE token_hash = ?`),
+    devById: db.query<Device, [string]>(`SELECT ${DEV_COLS} FROM devices WHERE id = ?`),
+    insertDev: db.query(
+      `INSERT INTO devices (id, user_id, token_hash, label, os, ts_node, last_ip, last_seen, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ),
+    touchDev: db.query(`UPDATE devices SET last_ip = ?, last_seen = ? WHERE id = ?`),
+    adoptNode: db.query(`UPDATE devices SET ts_node = ?, os = ?, label = CASE WHEN label = 'navegador' THEN ? ELSE label END WHERE id = ?`),
+    setDevLabel: db.query(`UPDATE devices SET label = ? WHERE id = ?`),
+    allDevices: db.query<Device, []>(`SELECT ${DEV_COLS} FROM devices`),
+
+    mergeMsgs: db.query(`UPDATE messages SET user_id = ? WHERE user_id = ?`),
+    mergeDevs: db.query(`UPDATE devices SET user_id = ? WHERE user_id = ?`),
+    dropUser: db.query(`DELETE FROM users WHERE id = ?`),
+
+    insertMsg: db.query<{ id: number }, [string, string | null, string, number | null, number]>(
+      `INSERT INTO messages (user_id, device_id, text, reply_to, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id`,
     ),
     getMsg: db.query<any, [number]>(`SELECT ${MSG_COLS} FROM messages m LEFT JOIN messages r ON r.id = m.reply_to WHERE m.id = ?`),
     latest: db.query<any, [number]>(
@@ -86,6 +170,7 @@ export function openDb(path: string) {
   const shape = (r: any): Message => ({
     id: r.id,
     userId: r.userId,
+    deviceId: r.deviceId,
     text: r.text,
     replyTo: r.replyTo,
     createdAt: r.createdAt,
@@ -94,30 +179,93 @@ export function openDb(path: string) {
     reply: r.rId == null ? null : { id: r.rId, userId: r.rUserId, text: r.rDeleted ? "" : r.rText, deleted: r.rDeleted != null },
   });
 
+  const publicUser = (u: User): User => ({ id: u.id, name: u.name, color: u.color, avatar: u.avatar });
+  const publicDev = (d: Device): Device => ({ id: d.id, userId: d.userId, label: d.label, os: d.os });
+
+  function createUser(name: string, avatar: string | null, login: string | null): User {
+    const u: User = { id: rid(6), name, color: pickColor(), avatar };
+    q.insertUser.run(u.id, u.name, u.color, u.avatar, login, Date.now());
+    return u;
+  }
+
+  function createDevice(userId: string, label: string, os: string, node: string | null, ip: string | null) {
+    const token = rid(24);
+    const d: Device = { id: rid(6), userId, label, os };
+    q.insertDev.run(d.id, userId, sha256(token), label, os, node, ip, Date.now(), Date.now());
+    return { device: d, token };
+  }
+
   return {
     raw: db,
 
-    /** Returns the user for a token, or creates a new one (with a fresh token). */
-    auth(token: string | undefined, name: string): { user: UserRow; token: string } {
-      if (token) {
-        const u = q.userByToken.get(sha256(token));
-        if (u) return { user: u, token };
+    /**
+     * Resolve who is connecting.
+     * - valid token → that device (and its user); a tailnet login links/merges the user.
+     * - no token + tailnet login → existing user for that login (new device) or a new user.
+     * - no token, no tailnet → brand-new user + device.
+     */
+    join: db.transaction((o: JoinInput): JoinResult => {
+      const login = o.tailnet?.login ?? null;
+      const ip = o.ip ?? null;
+      let merged: string | null = null;
+
+      const known = o.token ? q.devByToken.get(sha256(o.token)) : null;
+      if (known) {
+        let user = q.userById.get(known.userId)!;
+        if (login && user.tsLogin !== login) {
+          const owner = q.userByLogin.get(login);
+          if (!owner && !user.tsLogin) {
+            q.setLogin.run(login, user.id); // first time seen on the tailnet: link
+          } else if (owner && !user.tsLogin) {
+            // A local-only identity used from this Tailscale account → fold it into the account.
+            q.mergeMsgs.run(owner.id, user.id);
+            q.mergeDevs.run(owner.id, user.id);
+            q.dropUser.run(user.id);
+            merged = user.id;
+            user = { ...owner, tsLogin: login };
+            known.userId = owner.id;
+          }
+        }
+        if (o.tailnet && !known.tsNode) {
+          q.adoptNode.run(o.tailnet.node, o.tailnet.os, o.tailnet.host, known.id);
+          if (known.label === "navegador") known.label = o.tailnet.host;
+          known.os = o.tailnet.os;
+        }
+        q.touchDev.run(ip, Date.now(), known.id);
+        return { user: publicUser(user), device: publicDev(known), token: o.token!, merged };
       }
-      const fresh = rid(24);
-      const user: UserRow = { id: rid(6), name, color: COLORS[Math.floor(Math.random() * COLORS.length)]! };
-      q.insertUser.run(user.id, sha256(fresh), user.name, user.color, Date.now());
-      return { user, token: fresh };
+
+      let user = login ? q.userByLogin.get(login) : null;
+      if (!user) user = createUser(o.name || o.tailnet?.displayName || "anon", o.avatar !== undefined ? o.avatar : (o.tailnet?.picture ?? null), login);
+      const { device, token } = createDevice(
+        user.id,
+        o.deviceLabel || o.tailnet?.host || "navegador",
+        o.tailnet?.os || o.os || "",
+        o.tailnet?.node ?? null,
+        ip,
+      );
+      return { user: publicUser(user), device, token, merged };
+    }),
+
+    userByLogin: (login: string) => {
+      const u = q.userByLogin.get(login);
+      return u ? publicUser(u) : null;
     },
-
-    rename(userId: string, name: string) {
-      q.renameUser.run(name, userId);
+    user: (id: string) => {
+      const u = q.userById.get(id);
+      return u ? publicUser(u) : null;
     },
+    device: (id: string) => q.devById.get(id),
+    setName: (userId: string, name: string) => void q.setName.run(name, userId),
+    setAvatar: (userId: string, avatar: string | null) => void q.setAvatar.run(avatar, userId),
+    setDeviceLabel: (deviceId: string, label: string) => void q.setDevLabel.run(label, deviceId),
 
-    users: () => q.allUsers.all(),
+    users: () => q.allUsers.all().map(publicUser),
+    devices: () => q.allDevices.all().map(publicDev),
 
-    post(userId: string, text: string, replyTo: number | null): Message {
+    post(userId: string, deviceId: string | null, text: string, replyTo: number | null): Message {
       const parent = replyTo != null && q.exists.get(replyTo) ? replyTo : null;
-      const { id } = q.insertMsg.get(userId, text, parent, Date.now())!;
+      const { id } = q.insertMsg.get(userId, deviceId, text, parent, Date.now())!;
       return shape(q.getMsg.get(id));
     },
 

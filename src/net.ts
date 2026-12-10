@@ -1,5 +1,4 @@
 import { networkInterfaces } from "node:os";
-import { existsSync } from "node:fs";
 
 export type Addr = { iface: string; address: string; kind: "lan" | "tailnet" | "loopback" };
 
@@ -23,22 +22,4 @@ export function listAddrs(): Addr[] {
     }
   }
   return out;
-}
-
-const TAILSCALE_BINS = ["tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/usr/local/bin/tailscale", "/opt/homebrew/bin/tailscale"];
-
-/** Best-effort MagicDNS name (e.g. "macbook.tail1234.ts.net"). Never throws. */
-export async function tailnetDnsName(): Promise<string | null> {
-  for (const bin of TAILSCALE_BINS) {
-    if (bin.startsWith("/") && !existsSync(bin)) continue;
-    try {
-      const p = Bun.spawn([bin, "status", "--json", "--self", "--peers=false"], { stdout: "pipe", stderr: "ignore" });
-      const timer = setTimeout(() => p.kill(), 1500);
-      const txt = await new Response(p.stdout).text();
-      clearTimeout(timer);
-      const name: string | undefined = JSON.parse(txt)?.Self?.DNSName;
-      if (name) return name.replace(/\.$/, "");
-    } catch {}
-  }
-  return null;
 }
