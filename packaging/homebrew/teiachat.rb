@@ -32,6 +32,8 @@ class Teiachat < Formula
 
   def install
     bin.install "teiachat"
+    # Cross-compiled binary: give it an ad-hoc signature so Apple Silicon runs it.
+    system "codesign", "--force", "--sign", "-", bin/"teiachat" if OS.mac?
   end
 
   def caveats
