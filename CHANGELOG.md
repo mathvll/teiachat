@@ -7,7 +7,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [0.4.2] — 2026-12-10
 
-## [0.4.1] — 2026-12-10
+First published release with the changes listed under 0.4.1: `teiachat stop`, `teiachat menu`, correct
+command names in hints, and the `service install` fix for the binary. 0.4.1 was prepared but never tagged.
+
+## [0.4.1] — 2026-12-10 (not released separately)
 
 ### Added
 - `teiachat stop` stops the server running on this machine, wherever it was started: another terminal, the
@@ -143,8 +146,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - End-to-end tests with real WebSocket clients.
 
 [Unreleased]: https://github.com/mathvll/teiachat/compare/v0.4.2...HEAD
-[0.4.2]: https://github.com/mathvll/teiachat/compare/v0.4.1...v0.4.2
-[0.4.1]: https://github.com/mathvll/teiachat/compare/v0.4.0...v0.4.1
+[0.4.2]: https://github.com/mathvll/teiachat/compare/v0.4.0...v0.4.2
 [0.4.0]: https://github.com/mathvll/teiachat/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/mathvll/teiachat/releases/tag/v0.3.0
 [0.2.0]: https://github.com/mathvll/teiachat/releases/tag/v0.2.0
