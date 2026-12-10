@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Fills in the repository owner once it's decided (a personal account or an organization).
+// Fills in the repository owner (GitHub user or org) everywhere the placeholder appears.
 //   bun scripts/set-owner.ts <github-user-or-org> [--name "Display Name"] [--root <dir>]
 // Replaces the owner placeholder everywhere (installers, packaging, workflows, docs), the LICENSE copyright line,
 // CHANGELOG link references and package.json metadata. It does NOT remove .publish-lock: that stays a manual,
