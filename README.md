@@ -16,10 +16,29 @@ One binary, one SQLite file, zero config, no cloud.
 - 🌗 Follows the device's light/dark setting; manual toggle (Auto → opposite → lock → Auto) is remembered per device.
 - 📦 Web client is embedded in the binary — nothing to install on the other devices, just open the URL.
 
+## Folder layout
+
+```
+teiachat/
+├── src/          server (Bun): HTTP + WebSocket, SQLite, Tailscale identity
+├── public/       web client (vanilla JS + CSS per device)
+├── test/         automated tests (bun test)
+├── scripts/      setup.sh · start.sh · check-connection.ts · release.ts
+├── data/         SQLite database (git-ignored)
+└── releases/     built binaries per version (git-ignored)
+```
+
 ## Run
 
 ```bash
-bun install
+./scripts/setup.sh           # first time
+./scripts/start.sh           # LAN + tailnet + localhost on :7777 (keeps the Mac awake)
+bun run check                # is it reachable on LAN/tailnet? which identity does it see?
+```
+
+Or directly:
+
+```bash
 bun start                    # LAN + tailnet + localhost on :7777
 bun start --host tailnet     # only reachable inside your tailnet
 bun start --host local       # only this machine

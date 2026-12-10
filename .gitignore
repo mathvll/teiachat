@@ -1,6 +1,8 @@
 # deps & builds
 node_modules/
 dist/
+releases/*
+!releases/README.md
 *.tsbuildinfo
 
 # local data (chat history, tokens)

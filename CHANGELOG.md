@@ -7,6 +7,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- `scripts/` holds the operational tooling:
+  - `setup.sh`: installs Bun if missing, dependencies, git hooks and folders, checks Tailscale and runs the tests.
+  - `start.sh`: starts the server and keeps the Mac awake with `caffeinate`.
+  - `check-connection.ts` (`bun run check`): health and WebSocket check on every address, plus the Tailscale
+    identity the server sees.
+  - `release.ts` (`bun run release`): builds every platform's binary into `releases/v<version>/`, with zips and
+    `SHA256SUMS`.
+- `releases/` folder for local build output (git-ignored except its README).
+
 ## [0.3.0] — 2026-12-10
 
 ### Added
