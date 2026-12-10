@@ -7,6 +7,7 @@ import { start } from "./start";
 import { doctor } from "./doctor";
 import { dbCmd } from "./db";
 import { serviceCmd } from "./service";
+import { release } from "./release";
 
 export type Command = {
   name: string;
@@ -25,5 +26,6 @@ export const commands: Record<string, Command> = {
   doctor: { name: "doctor", summary: "diagnóstico completo com dica de correção", usage: "[--json]", run: wrap(doctor) },
   db: { name: "db", summary: "backup, restore, estatísticas e lista de backups", usage: "backup|restore <arq>|stats|list [--json]", run: wrap(dbCmd) },
   service: { name: "service", summary: "iniciar junto com o login (launchd/systemd)", usage: "install|uninstall|status|logs [-f]", run: wrap(serviceCmd) },
+  release: { name: "release", summary: "gera binários + checksums em releases/", usage: "[mac|mac-intel|linux|linux-arm|windows…] [--bump patch|minor|major] [--clean] [--json]", devOnly: true, run: wrap(release) },
   check: { name: "check", summary: "testa LAN, tailnet e MagicDNS + identidade vista", usage: "[url…] [--port n] [--json]", run: wrap(check) },
 };

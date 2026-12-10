@@ -5,7 +5,8 @@ import { commands } from "./commands/index";
 import { interactive, parseFlags, pc } from "./ui";
 import { VERSION } from "../version";
 
-export const IS_COMPILED = import.meta.dir.startsWith("/$bunfs") || import.meta.dir.includes("~BUN");
+import { IS_COMPILED } from "../runtime";
+export { IS_COMPILED };
 
 function available() {
   return Object.values(commands).filter((c) => !(IS_COMPILED && c.devOnly));

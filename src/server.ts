@@ -322,7 +322,7 @@ function arg(name: string): string | undefined {
   return i > -1 ? Bun.argv[i + 1] : undefined;
 }
 
-async function main() {
+export async function main() {
   if (Bun.argv.includes("--help") || Bun.argv.includes("-h")) {
     console.log(`teiachat ${VERSION} — LAN & tailnet live chat
 

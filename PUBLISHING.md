@@ -24,12 +24,14 @@ Everything that names the owner waits on this: the copyright line in `LICENSE`, 
 
 ## Checklist after the decision
 
-1. Replace the owner placeholder in `LICENSE`, then fill in `author`, `repository`, `homepage` and `bugs` in
-   `package.json`.
+1. Run `bun scripts/set-owner.ts <github-user-or-org> --name "Display Name"`. It fills the owner in `LICENSE`,
+   `package.json` (author, repository, homepage, bugs), the installers, Homebrew/Scoop packaging, workflows and
+   the changelog links. Review it with `git diff`.
 2. Rewrite local commit authorship if needed:
    `git rebase -r --root --exec 'git commit --amend --no-edit --reset-author'`
 3. Point the changelog link references (bottom of `CHANGELOG.md`) at the real repository.
 4. Fill in the private security contact in `SECURITY.md`.
 5. Delete `.publish-lock`, mark the decision above and change the status at the top of this file.
 6. Create the GitHub repository, `git remote add origin …`, `git push -u origin main --tags`.
-7. Optional: attach binaries (`bun run build:mac`, `build:windows`, …) to a GitHub Release for the tag.
+7. Cut the first release: `git tag v<version> && git push origin v<version>`. The release workflow builds and
+   attaches every binary. See [DISTRIBUTING.md](DISTRIBUTING.md) for curl, Homebrew and Scoop.
