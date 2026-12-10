@@ -83,7 +83,7 @@ export async function start(f: Flags): Promise<number> {
     app = createServer({ port, hostname: host.hostname, dbPath: db, onEvent: (e) => { for (const l of listeners) l(e); } });
   } catch (e: any) {
     const msg = String(e?.message ?? e);
-    console.error(`${pc.red("✗")} não consegui subir na porta ${port}: ${/in use|EADDRINUSE/i.test(msg) ? `porta em uso — o teiachat já está rodando? (${CLI} check)` : msg}`);
+    console.error(`${pc.red("✗")} não consegui subir na porta ${port}: ${/in use|EADDRINUSE/i.test(msg) ? `porta em uso — o teiachat já está rodando? (${CLI} stop para parar · ${CLI} check para ver)` : msg}`);
     return 1;
   }
   const awake = stayAwake();

@@ -8,6 +8,7 @@ import { doctor } from "./doctor";
 import { dbCmd } from "./db";
 import { serviceCmd } from "./service";
 import { release } from "./release";
+import { stop } from "./stop";
 
 export type Command = {
   name: string;
@@ -23,6 +24,7 @@ const wrap = (fn: (f: Flags) => Promise<number>) => (argv: string[]) => fn(parse
 export const commands: Record<string, Command> = {
   setup: { name: "setup", summary: "instala e verifica tudo (paralelo, com cache)", usage: "[--skip-tests] [--json]", devOnly: true, run: wrap(setup) },
   start: { name: "start", summary: "sobe o servidor com painel ao vivo", usage: "[--host all|tailnet|local|ip] [--port n] [--db path] [--plain] [--json]", run: wrap(start) },
+  stop: { name: "stop", summary: "para o servidor que está rodando (terminal, fundo ou serviço)", usage: "[--port n] [--force] [--json]", run: wrap(stop) },
   doctor: { name: "doctor", summary: "diagnóstico completo com dica de correção", usage: "[--json]", run: wrap(doctor) },
   db: { name: "db", summary: "backup, restore, estatísticas e lista de backups", usage: "backup|restore <arq>|stats|list [--json]", run: wrap(dbCmd) },
   service: { name: "service", summary: "iniciar junto com o login (launchd/systemd)", usage: "install|uninstall|status|logs [-f]", run: wrap(serviceCmd) },

@@ -92,7 +92,7 @@ function tail(file: string, n = 8): string[] {
 
 type Status = { platform: string; installed: boolean; running: boolean; pid: number | null; file: string | null; logs: string[] };
 
-async function status(): Promise<Status> {
+export async function serviceStatus(): Promise<Status> {
   const s = serviceSpec();
   if (process.platform === "darwin") {
     const installed = existsSync(plistPath());
@@ -115,6 +115,12 @@ async function status(): Promise<Status> {
     return { platform: "Linux (systemd --user)", installed, running: a.stdout.trim() === "active", pid, file: unitPath(), logs: tail(s.logOut) };
   }
   return { platform: process.platform, installed: false, running: false, pid: null, file: null, logs: [] };
+}
+
+/** Stop the running service now without uninstalling it (it starts again at the next login). */
+export async function stopServiceNow(): Promise<void> {
+  if (process.platform === "darwin") await exec(["launchctl", "bootout", `gui/${uid()}/${LABEL}`]);
+  else if (process.platform === "linux") await exec(["systemctl", "--user", "stop", UNIT]);
 }
 
 async function install(): Promise<string> {
@@ -204,7 +210,7 @@ export async function serviceCmd(f: Flags): Promise<number> {
       case "install": {
         const file = await install();
         await Bun.sleep(600);
-        const st = await status();
+        const st = await serviceStatus();
         if (f.json) { printJson({ ok: true, ...st, file }); return 0; }
         console.log(`  ${sym.ok} serviço instalado ${pc.dim(file)}`);
         console.log(`  ${st.running ? sym.ok : sym.warn} ${st.running ? `rodando (pid ${st.pid})` : `ainda não está rodando — veja ${CLI} service logs`}`);
@@ -217,7 +223,7 @@ export async function serviceCmd(f: Flags): Promise<number> {
         return 0;
       }
       case "status": {
-        const st = await status();
+        const st = await serviceStatus();
         if (f.json) { printJson({ ok: true, ...st }); return 0; }
         console.log(`\n  ${pc.bold("🕸  serviço")} ${pc.dim(st.platform)}`);
         console.log(`  ${st.installed ? sym.ok : sym.skip} ${st.installed ? `instalado ${pc.dim(st.file ?? "")}` : `não instalado — ${pc.cyan(`${CLI} service install`)}`}`);

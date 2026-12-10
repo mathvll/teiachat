@@ -8,6 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [0.4.1] — 2026-12-10
 
 ### Added
+- `teiachat stop` stops the server running on this machine, wherever it was started: another terminal, the
+  background or the login service. A login service is stopped through launchd/systemd, otherwise it would restart.
+  It never touches a program that isn't teiachat; `--force` kills a server that ignores the normal stop.
 - `teiachat menu` opens the interactive menu from the installed binary (from source, `teia` alone already did).
   `help` now also shows how to get per-command details (`<command> --help`).
 

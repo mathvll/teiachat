@@ -114,6 +114,7 @@ teiachat menu              # menu interativo
 | Comando | O que faz |
 |---|---|
 | `teiachat` ou `teiachat start` | sobe o servidor com o painel ao vivo |
+| `teiachat stop` | para o servidor que está rodando (em outro terminal, em segundo plano ou como serviço) |
 | `teiachat check` | testa LAN, tailnet e MagicDNS e mostra a identidade que o servidor enxerga |
 | `teiachat doctor` | diagnóstico completo (porta, Tailscale, firewall, banco, disco) com dica de correção |
 | `teiachat db backup` | cópia consistente do banco, mesmo com o servidor rodando |
