@@ -1,5 +1,5 @@
 import type { ServerWebSocket } from "bun";
-import { openDb, type Db, type Device, type User } from "./db";
+import { openDb, type Db, type Device, type Message, type User } from "./db";
 import { listAddrs } from "./net";
 import { whois, selfDnsName, normalizeIp, type Tailnet } from "./tailscale";
 import { ASSETS, contentType } from "./assets";
@@ -30,6 +30,26 @@ export type Options = {
   rate?: { burst: number; perSec: number } | false;
   /** Who is behind this IP on the tailnet. Defaults to `tailscale whois`; injectable for tests. */
   identify?: (ip: string) => Promise<Tailnet | null>;
+  /** Observability hook (dashboard, logs). Called synchronously; errors are swallowed. Zero cost when unset. */
+  onEvent?: (e: ServerEvent) => void;
+};
+
+type Who = { user: User; device: Device; at: number };
+/** Server-side events for dashboards/logs. Not part of the wire protocol. */
+export type ServerEvent =
+  | ({ type: "join" } & Who)
+  | ({ type: "leave" } & Who)
+  | ({ type: "msg"; msg: Message } & Who)
+  | ({ type: "edit"; msg: Message } & Who)
+  | ({ type: "delete"; id: number } & Who)
+  | ({ type: "profile" } & Who);
+
+export type ServerStats = {
+  online: { userId: string; deviceIds: string[] }[];
+  /** Open WebSocket connections (joined or not). */
+  sockets: number;
+  messagesTotal: number;
+  startedAt: number;
 };
 
 const clean = (s: unknown, max: number) =>
@@ -50,6 +70,15 @@ export function createServer(opts: Options = {}) {
   const db: Db = openDb(opts.dbPath ?? "data/teiachat.db");
   const identify = opts.identify ?? whois;
   const rate = opts.rate === undefined ? { burst: 20, perSec: 8 } : opts.rate;
+  const hook = opts.onEvent;
+  const emit = hook
+    ? (e: ServerEvent) => {
+        try { hook(e); } catch {}
+      }
+    : null;
+  const startedAt = Date.now();
+  let sockets = 0;
+  let messagesTotal = (db.raw.query("SELECT count(*) AS n FROM messages").get() as { n: number }).n;
 
   /** userId -> deviceId -> open sockets */
   const online = new Map<string, Map<string, number>>();
@@ -126,6 +155,7 @@ export function createServer(opts: Options = {}) {
       sendPings: true,
 
       open(ws) {
+        sockets++;
         // Tell the client who Tailscale says they are, so the join screen can be pre-filled
         // (or skipped when this Tailscale account already has a profile).
         const t = ws.data.tailnet;
@@ -161,6 +191,7 @@ export function createServer(opts: Options = {}) {
           ws.data.user = r.user;
           ws.data.device = r.device;
           const deviceCameOnline = goOnline(r.user.id, r.device.id);
+          if (emit && deviceCameOnline) emit({ type: "join", user: r.user, device: r.device, at: Date.now() });
 
           const messages = db.latest(PAGE);
           send(ws, {
@@ -195,7 +226,10 @@ export function createServer(opts: Options = {}) {
           case "send": {
             const text = clean(m.text, MAX_TEXT);
             if (!text) return;
-            broadcast({ t: "msg", msg: db.post(me.id, dev.id, text, asId(m.replyTo)) });
+            const msg = db.post(me.id, dev.id, text, asId(m.replyTo));
+            messagesTotal++;
+            broadcast({ t: "msg", msg });
+            if (emit) emit({ type: "msg", msg, user: me, device: dev, at: msg.createdAt });
             return;
           }
           case "edit": {
@@ -206,6 +240,7 @@ export function createServer(opts: Options = {}) {
             if (r === "forbidden") return fail(ws, "forbidden", "só dá pra editar suas mensagens");
             if (!r) return fail(ws, "not_found", "mensagem não existe");
             broadcast({ t: "edited", msg: r });
+            if (emit) emit({ type: "edit", msg: r, user: me, device: dev, at: Date.now() });
             return;
           }
           case "delete": {
@@ -215,6 +250,7 @@ export function createServer(opts: Options = {}) {
             if (r === "forbidden") return fail(ws, "forbidden", "só dá pra apagar suas mensagens");
             if (!r) return fail(ws, "not_found", "mensagem não existe");
             broadcast({ t: "deleted", id });
+            if (emit) emit({ type: "delete", id, user: me, device: dev, at: Date.now() });
             return;
           }
           case "history": {
@@ -238,6 +274,7 @@ export function createServer(opts: Options = {}) {
               dev.label = label;
               broadcast({ t: "device", device: dev });
             }
+            if (emit && (name || avatar !== undefined || label)) emit({ type: "profile", user: me, device: dev, at: Date.now() });
             return;
           }
           case "typing":
@@ -251,7 +288,11 @@ export function createServer(opts: Options = {}) {
 
       close(ws) {
         const { user, device } = ws.data;
-        if (user && device && goOffline(user.id, device.id)) presence();
+        sockets--;
+        if (user && device && goOffline(user.id, device.id)) {
+          presence();
+          if (emit) emit({ type: "leave", user, device, at: Date.now() });
+        }
       },
     },
   });
@@ -259,6 +300,14 @@ export function createServer(opts: Options = {}) {
   return {
     server,
     db,
+    stats(): ServerStats {
+      return {
+        online: [...online].map(([userId, devs]) => ({ userId, deviceIds: [...devs.keys()] })),
+        sockets,
+        messagesTotal,
+        startedAt,
+      };
+    },
     stop() {
       server.stop(true);
       db.close();
