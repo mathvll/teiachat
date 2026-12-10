@@ -5,7 +5,7 @@
 
 ## First publication (one time)
 
-1. Create the empty public repository **github.com/mathvll/teiachat**: no README, no license, no .gitignore.
+1. Repository: **github.com/mathvll/teiachat** (created 2026-12-10).
 2. Push: `git remote add origin https://github.com/mathvll/teiachat.git && git push -u origin main --tags`
 3. Homebrew: create **github.com/mathvll/homebrew-tap**, an empty public repo. Then add a fine-grained token
    with write access to that repo as the secret `HOMEBREW_TAP_TOKEN` in the teiachat repo.

@@ -51,7 +51,7 @@ It requires Bun on the user's machine, so the binary channels above are the prim
 ## Once the owner is decided
 
 ```bash
-bun scripts/set-owner.ts <github-user-or-org> --name "Display Name"   # fills mathvll, LICENSE, package.json, changelog links
+bun scripts/set-owner.ts <github-user-or-org> --name "Display Name"   # fills the owner placeholder, LICENSE, package.json, changelog links
 git diff                                                               # review
 ```
 
