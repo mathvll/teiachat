@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#0e1014" />
+  <title>teiachat</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🕸</text></svg>" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">🕸 <b>teiachat</b></div>
+    <button id="onlineBtn" class="pill" title="Quem está online"><span class="dot"></span><span id="onlineCount">0</span> online</button>
+    <div class="spacer"></div>
+    <span id="latency" class="muted small" title="Latência até o servidor"></span>
+    <span id="conn" class="conn off" title="Conexão"></span>
+    <button id="meBtn" class="pill me" title="Mudar seu nome"></button>
+  </header>
+
+  <aside id="onlinePanel" class="panel" hidden></aside>
+
+  <main id="scroller" class="scroller">
+    <div id="loadMore" class="load-more" hidden>carregando…</div>
+    <div id="list" class="list" role="log" aria-live="polite"></div>
+  </main>
+
+  <button id="jump" class="jump" hidden>↓ novas mensagens</button>
+
+  <footer class="composer">
+    <div id="ctx" class="ctx" hidden>
+      <span id="ctxLabel"></span>
+      <button id="ctxCancel" class="icon" title="Cancelar (Esc)">✕</button>
+    </div>
+    <div id="typing" class="typing"></div>
+    <form id="form" class="row">
+      <textarea id="input" rows="1" placeholder="Mensagem…  (Enter envia · Shift+Enter quebra linha · ↑ edita a última)" autocomplete="off"></textarea>
+      <button id="sendBtn" class="send" type="submit" title="Enviar">➤</button>
+    </form>
+  </footer>
+
+  <dialog id="nameDlg">
+    <form method="dialog" id="nameForm">
+      <h2>Como você quer aparecer?</h2>
+      <input id="nameInput" maxlength="32" placeholder="Seu nome" required autofocus />
+      <button class="primary">Entrar</button>
+    </form>
+  </dialog>
+
+  <script src="/app.js" type="module"></script>
+</body>
+</html>
