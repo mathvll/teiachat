@@ -25,6 +25,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   memory. Browsers treat the page as a secure context.
 - `teiachat doctor` shows whether HTTPS can run and until when the certificate is valid; `teiachat check` also
   tests the HTTPS route.
+- **Notifications**, in three levels: in the open page (a short sound, the count in the tab title and a dot on the
+  icon), a system notification when the tab is in the background, and **Web Push** when the app is closed or the
+  phone is locked (iPhone/iPad: add teiachat to the Home Screen first; needs the HTTPS address). Enabled from a
+  discreet one-time prompt or in the profile, per device, with a test button, an option to hide the message text
+  and an option for the sound. Clicking a notification opens that conversation.
+- **Per-conversation notification level** from the bell in the header: all messages, only mentions and replies,
+  or nothing (muted conversations are marked in the sidebar). Defaults: 1x1s and private channels notify every
+  message; public channels only `@mentions` (`@nome`, `@todos`) and replies to you. The tab count follows the
+  same rule.
+- teiachat can be installed as an app (web manifest and icons), which on iOS is what allows push.
 
 ### Changed
 - Schema v5: existing messages move to `#geral`. **Don't run 0.5.x on a v5 database**: it ignores channels and
@@ -35,6 +45,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   the browser can't fake it. Schema v4: a device can have several tokens (migrated automatically).
 - Plain HTTP requests for the MagicDNS name redirect to HTTPS when it is on. LAN and IP access stay on HTTP.
 - The dashboard and the startup banner list the HTTPS address first, and the QR code points to it.
+- Schema v6: settings, push subscriptions and notification levels (migrated automatically). Same warning as v5
+  about going back to an older version.
 
 ## [0.5.0] — 2026-12-11
 

@@ -5,6 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="theme-color" content="#f7f8fa" />
   <title>teiachat</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="teiachat" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🕸</text></svg>" />
 
   <!-- Theme before first paint (no flash): saved choice, else the device setting. -->
@@ -86,10 +92,23 @@
           <button class="room-sub" data-open-drawer><span class="dot"></span><span class="room-sub-text">conectando…</span></button>
         </div>
         <div class="spacer"></div>
+        <div class="bell-wrap">
+          <button id="bellBtn" class="icon-btn bell" type="button" aria-haspopup="menu" title="Notificações desta conversa"></button>
+          <div id="bellMenu" class="bell-menu" role="menu" hidden></div>
+        </div>
         <span class="status compact-only"><span class="latency muted small"></span><span class="conn off"></span></span>
         <button class="theme-btn icon-btn compact-only" data-theme-toggle></button>
         <button class="avatar me-avatar sk compact-only" data-edit-name title="Editar perfil"></button>
       </header>
+
+      <div id="notifyBanner" class="notify-banner" role="region" aria-label="Notificações" hidden>
+        <span class="nb-ic" aria-hidden="true">🔔</span>
+        <span class="nb-text"></span>
+        <span class="nb-actions">
+          <button id="nbYes" class="pill" type="button">Ativar</button>
+          <button id="nbNo" class="link-btn" type="button">Agora não</button>
+        </span>
+      </div>
 
       <main id="scroller" class="scroller">
         <div id="loadMore" class="load-more" hidden></div>
@@ -178,6 +197,26 @@
           <span class="field-label">Este dispositivo <span class="hint">aparece discreto nas suas mensagens</span></span>
           <input id="deviceInput" maxlength="32" placeholder="ex.: macbook, iphone" autocomplete="off" enterkeyhint="done" />
         </label>
+
+        <section id="notifySection" class="field notify-settings" hidden>
+          <span class="field-label">Notificações <span class="hint">neste aparelho</span></span>
+          <div class="nt-row">
+            <small id="ntStatus" class="muted"></small>
+            <span class="nt-btns">
+              <button type="button" id="ntTest" class="pill ghost-soft" hidden><span class="btn-label">Testar</span></button>
+              <button type="button" id="ntToggle" class="pill"><span class="btn-label">Ativar</span></button>
+            </span>
+          </div>
+          <label class="toggle-row">
+            <input type="checkbox" id="ntPreview" />
+            <span class="toggle-text"><b>Mostrar o texto</b><small>desligado: só “Fulano · Nova mensagem”, o texto não sai do servidor</small></span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="ntSound" />
+            <span class="toggle-text"><b>Som</b><small>quando o teiachat está aberto</small></span>
+          </label>
+          <small class="muted">O que cada conversa avisa: no sino 🔔 no topo dela.</small>
+        </section>
       </div>
 
       <footer class="modal-foot">

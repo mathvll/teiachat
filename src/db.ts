@@ -62,7 +62,7 @@ export type JoinInput = {
 export type JoinResult = { user: User; device: Device; token: string; merged: string | null };
 
 const COLORS = ["#ef4444", "#f97316", "#d97706", "#65a30d", "#059669", "#0891b2", "#2563eb", "#7c3aed", "#c026d3", "#db2777"];
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 const sha256 = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex");
 const rid = (bytes: number) => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString("base64url");
@@ -131,7 +131,43 @@ function migrate(db: Database) {
       `);
     })();
   }
+  if (version < 6) {
+    // v5 → v6: notifications. Push subscriptions per device, per-user level per channel, server settings
+    // (the VAPID key pair push services use to recognize this server).
+    db.transaction(() => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS settings (
+          key   TEXT PRIMARY KEY,
+          value TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS push_subs (
+          endpoint   TEXT PRIMARY KEY,
+          device_id  TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+          user_id    TEXT NOT NULL REFERENCES users(id),
+          p256dh     TEXT NOT NULL,
+          auth       TEXT NOT NULL,
+          preview    INTEGER NOT NULL DEFAULT 1,
+          created_at INTEGER NOT NULL,
+          last_ok    INTEGER,
+          fails      INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS push_subs_user ON push_subs(user_id);
+        CREATE TABLE IF NOT EXISTS notify_prefs (
+          user_id    TEXT NOT NULL REFERENCES users(id),
+          channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+          level      TEXT NOT NULL CHECK (level IN ('all', 'mentions', 'none')),
+          PRIMARY KEY (user_id, channel_id)
+        );
+        PRAGMA user_version = 6;
+      `);
+    })();
+  }
 }
+
+/** How much a conversation notifies someone. */
+export type NotifyLevel = "all" | "mentions" | "none";
+/** Defaults: 1x1 and private channels → everything; public channels → only when you're mentioned. */
+export const defaultLevel = (kind: ChannelKind): NotifyLevel => (kind === "public" ? "mentions" : "all");
 
 /** Channel names are unique ignoring case, accents and extra spaces: "Projetos" = "projétos ". */
 export function channelKey(name: string): string {
@@ -292,6 +328,29 @@ export function openDb(path: string) {
       `SELECT c.id, c.dm_key AS dmKey FROM channels c JOIN channel_members cm ON cm.channel_id = c.id WHERE c.kind = 'dm' AND cm.user_id = ?`,
     ),
 
+    // notifications
+    getSetting: db.query<{ value: string }, [string]>(`SELECT value FROM settings WHERE key = ?`),
+    putSetting: db.query(`INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`),
+    upsertSub: db.query(
+      `INSERT INTO push_subs (endpoint, device_id, user_id, p256dh, auth, preview, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(endpoint) DO UPDATE SET device_id = excluded.device_id, user_id = excluded.user_id,
+         p256dh = excluded.p256dh, auth = excluded.auth, preview = excluded.preview, fails = 0`,
+    ),
+    dropSub: db.query(`DELETE FROM push_subs WHERE endpoint = ?`),
+    dropSubOf: db.query(`DELETE FROM push_subs WHERE endpoint = ? AND device_id = ?`),
+    subsOfUser: db.query<{ endpoint: string; p256dh: string; auth: string; preview: number; deviceId: string }, [string]>(
+      `SELECT endpoint, p256dh, auth, preview, device_id AS deviceId FROM push_subs WHERE user_id = ?`,
+    ),
+    subsOfDevice: db.query<{ endpoint: string; p256dh: string; auth: string; preview: number }, [string]>(
+      `SELECT endpoint, p256dh, auth, preview FROM push_subs WHERE device_id = ?`,
+    ),
+    subOk: db.query(`UPDATE push_subs SET last_ok = ?, fails = 0 WHERE endpoint = ?`),
+    subFail: db.query(`UPDATE push_subs SET fails = fails + 1 WHERE endpoint = ?`),
+    prefsOf: db.query<{ channelId: string; level: NotifyLevel }, [string]>(`SELECT channel_id AS channelId, level FROM notify_prefs WHERE user_id = ?`),
+    prefGet: db.query<{ level: NotifyLevel }, [string, string]>(`SELECT level FROM notify_prefs WHERE user_id = ? AND channel_id = ?`),
+    prefSet: db.query(`INSERT OR REPLACE INTO notify_prefs (user_id, channel_id, level) VALUES (?, ?, ?)`),
+    prefDel: db.query(`DELETE FROM notify_prefs WHERE user_id = ? AND channel_id = ?`),
+
     // roles
     roleSubjects: db.query<{ subject: string; setAt: number }, [string]>(`SELECT subject, set_at AS setAt FROM roles WHERE role = ? ORDER BY set_at DESC`),
     clearRole: db.query(`DELETE FROM roles WHERE role = ?`),
@@ -348,6 +407,9 @@ export function openDb(path: string) {
         db.run(`UPDATE channels SET dm_key = ? WHERE id = ?`, [key, dm.id]);
       }
     }
+    db.run(`UPDATE push_subs SET user_id = ? WHERE user_id = ?`, [into, old]);
+    db.run(`UPDATE OR IGNORE notify_prefs SET user_id = ? WHERE user_id = ?`, [into, old]);
+    db.run(`DELETE FROM notify_prefs WHERE user_id = ?`, [old]);
     db.run(`UPDATE OR IGNORE channel_members SET user_id = ? WHERE user_id = ?`, [into, old]);
     db.run(`DELETE FROM channel_members WHERE user_id = ?`, [old]);
     q.renameSubject.run(`user:${into}`, `user:${old}`);
@@ -502,6 +564,30 @@ export function openDb(path: string) {
       q.insertMember.run(id, b, now);
       return { channel: channelOut({ ...q.channelById.get(id), lastId: 0 }), created: true };
     }),
+
+    // ---------- notifications ----------
+    setting: (key: string) => q.getSetting.get(key)?.value ?? null,
+    setSetting: (key: string, value: string) => void q.putSetting.run(key, value),
+    /** One subscription per browser (endpoint); re-subscribing moves it to this device. */
+    savePushSub(deviceId: string, userId: string, sub: { endpoint: string; p256dh: string; auth: string }, preview: boolean) {
+      q.upsertSub.run(sub.endpoint, deviceId, userId, sub.p256dh, sub.auth, preview ? 1 : 0, Date.now());
+    },
+    /** Removes a subscription; with `deviceId`, only if it belongs to that device. */
+    dropPushSub: (endpoint: string, deviceId?: string) => void (deviceId ? q.dropSubOf.run(endpoint, deviceId) : q.dropSub.run(endpoint)),
+    pushSubsOfUser: (userId: string) => q.subsOfUser.all(userId),
+    pushSubsOfDevice: (deviceId: string) => q.subsOfDevice.all(deviceId),
+    pushOk: (endpoint: string) => void q.subOk.run(Date.now(), endpoint),
+    pushFailed: (endpoint: string) => void q.subFail.run(endpoint),
+    /** This user's levels that differ from the default, per channel. */
+    notifyPrefs: (userId: string): Record<string, NotifyLevel> => Object.fromEntries(q.prefsOf.all(userId).map((p) => [p.channelId, p.level])),
+    notifyLevel(userId: string, channel: Channel): NotifyLevel {
+      return q.prefGet.get(userId, channel.id)?.level ?? defaultLevel(channel.kind);
+    },
+    /** null = back to the default for that kind of channel. */
+    setNotifyLevel(userId: string, channelId: string, level: NotifyLevel | null) {
+      if (level) q.prefSet.run(userId, channelId, level);
+      else q.prefDel.run(userId, channelId);
+    },
 
     // ---------- roles ----------
     /** Who holds a role, newest first (subjects like "login:a@b.c" or "user:<id>"). */

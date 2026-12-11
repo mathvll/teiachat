@@ -5,6 +5,7 @@ import { renderPeople } from "./people.js";
 import { clearCtx, autosize } from "./composer.js";
 import { openJoin, joined } from "./profile.js";
 import { reportActivity } from "./activity.js";
+import { onWelcome as notifyWelcome, onMessage as notifyMessage, concernsMe } from "./notify.js";
 import { GENERAL, markRead, onBackgroundMessage, onChannel, onRoles, renderChannels, renderRoom, restoreChannel } from "./channels.js";
 
 let ws, retry = 0, pingTimer, retryTimer;
@@ -127,6 +128,7 @@ function handle(m) {
       R.renderMe();
       renderPeople();
       restoreChannel(previous);
+      notifyWelcome(m.notify);
       reportActivity();
       joined();
       ping(); clearInterval(pingTimer); pingTimer = setInterval(ping, 10_000);
@@ -135,10 +137,11 @@ function handle(m) {
     }
     case "msg": {
       const x = m.msg;
+      notifyMessage(x);
       if ((x.channelId ?? GENERAL) !== S.channelId) {
         S.msgs.set(x.id, x);
         onBackgroundMessage(x);
-        if (document.hidden && x.userId !== S.me?.id) { S.unread++; R.updateTitle(); }
+        if (document.hidden && concernsMe(x)) { S.unread++; R.updateTitle(); }
         break;
       }
       const ch = S.channels.get(S.channelId);
@@ -154,7 +157,7 @@ function handle(m) {
       }
       R.append(x);
       if (stick) R.toBottom(true); else E.jump.hidden = false;
-      if (document.hidden && x.userId !== S.me?.id) { S.unread++; R.updateTitle(); }
+      if (document.hidden && concernsMe(x)) { S.unread++; R.updateTitle(); }
       break;
     }
     case "edited":

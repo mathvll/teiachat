@@ -16,6 +16,12 @@ teiachat is meant for trusted networks: your LAN or your Tailscale tailnet.
 - On the tailnet, teiachat serves HTTPS/`wss://` with the machine's Tailscale certificate when the tailnet has
   HTTPS certificates enabled (`--https auto`, the default), on top of WireGuard. On a LAN, traffic is plain
   `http://`/`ws://` and is not encrypted.
+- Push notifications (Web Push) are sent from the server to the browser's push service (Apple, Google, Mozilla,
+  Microsoft) with a VAPID key generated on first run and kept in the database. The payload is encrypted end to end
+  to the subscribed browser (RFC 8291); the push service sees only the timing and size. With message preview off,
+  the payload holds only the sender and the conversation name. Subscriptions are accepted only for those push
+  services (https, default port), so a client can't make the server send requests to arbitrary hosts.
+  Subscriptions that the push service reports as gone are deleted.
 
 ## Reporting a vulnerability
 

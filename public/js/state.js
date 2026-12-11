@@ -33,6 +33,7 @@ export const S = {
   views: new Map(), // channelId -> { order, hasMore } kept while another channel is open
   read: readMarks(), // channelId -> newest message id seen
   roles: { anfitriao: null }, // role -> userId, decided by the server
+  notify: { vapid: null, prefs: {} }, // server's push key; my per-conversation levels (channelId -> level)
 };
 
 function readMarks() {
@@ -57,6 +58,7 @@ export const E = {
   profileClose: $("profileClose"),
   tsBadge: $("tsBadge"), avatarPreview: $("avatarPreview"), avatarChoose: $("avatarChoose"), avatarRemove: $("avatarRemove"),
   avatarFile: $("avatarFile"), nameInput: $("nameInput"), deviceInput: $("deviceInput"),
+  notifySection: $("notifySection"),
   noteInput: $("noteInput"), noteCount: $("noteCount"), noteClear: $("noteClear"),
   // elements that exist in both the sidebar and the compact header
   conns: all(".conn"), latencies: all(".latency"), roomSubs: all(".room-sub-text"),

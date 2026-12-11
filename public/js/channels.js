@@ -9,6 +9,8 @@ import { busy, toast, openModal, closeModal } from "./ui.js";
 import { closeDrawer } from "./actions.js";
 import { countsText } from "./people.js";
 import { clearCtx, autosize } from "./composer.js";
+import { levelOf, renderBell } from "./notify.js";
+const BELL_OFF = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 3.5a5 5 0 0 0-5 5v3.9L5.4 15.5h13.2L17 12.4V8.5a5 5 0 0 0-5-5Z"/><path stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M4 4l16 16"/></svg>`;
 
 export const GENERAL = "geral";
 const LOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5A4.5 4.5 0 0 0 7.5 7v2.5H7A2.5 2.5 0 0 0 4.5 12v7A2.5 2.5 0 0 0 7 21.5h10a2.5 2.5 0 0 0 2.5-2.5v-7A2.5 2.5 0 0 0 17 9.5h-.5V7A4.5 4.5 0 0 0 12 2.5Zm2.5 7h-5V7a2.5 2.5 0 0 1 5 0v2.5Z"/></svg>`;
@@ -72,7 +74,16 @@ function itemEl(ch) {
   const dot = document.createElement("span");
   dot.className = "ch-dot";
   dot.setAttribute("aria-hidden", "true");
-  b.append(nm, dot);
+  b.append(nm);
+  if (levelOf(ch) === "none") {
+    const m = document.createElement("span");
+    m.className = "ch-muted";
+    m.title = "silenciada";
+    m.innerHTML = BELL_OFF;
+    b.append(m);
+    b.classList.add("muted-ch");
+  }
+  b.append(dot);
   b.title = ch.kind === "private" ? `${ch.name} · privado · ${ch.members?.length ?? 0} pessoas` : nameOf(ch);
   if (unread(ch)) b.setAttribute("aria-label", `${nameOf(ch)}, mensagens novas`);
   li.append(b);
@@ -114,7 +125,8 @@ export function renderRoom() {
   } else if (ch.kind === "private") sub = `privado · ${ch.members?.length ?? 0} pessoas`;
   else sub = countsText();
   for (const el of E.roomSubs) el.textContent = sub;
-  document.title = `${S.unread ? `(${S.unread}) ` : ""}${ch.kind === "dm" ? nameOf(ch) : `#${nameOf(ch)}`} · teiachat`;
+  R.updateTitle();
+  renderBell();
 }
 
 // ---------- switching ----------
@@ -334,6 +346,7 @@ async function submit() {
 }
 
 export function initChannels() {
+  document.addEventListener("teia:notify-prefs", renderChannels);
   const onList = (e) => {
     const b = e.target.closest("[data-ch]");
     if (b) switchTo(b.dataset.ch);

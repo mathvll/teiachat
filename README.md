@@ -285,8 +285,8 @@ terminal, mas ficam no arquivo do banco como as demais: quem tem acesso à máqu
 
 #### HTTPS na tailnet
 
-Com HTTPS, o navegador libera recursos que exigem conexão segura (copiar com a API moderna e, nas próximas
-versões, notificações). O próprio teiachat serve o HTTPS com o certificado que a Tailscale emite para o nome
+Com HTTPS, o navegador libera recursos que exigem conexão segura (copiar com a API moderna e as
+[notificações](#notificacoes)). O próprio teiachat serve o HTTPS com o certificado que a Tailscale emite para o nome
 MagicDNS da máquina (Let's Encrypt, válido em qualquer navegador), em `https://<sua-maquina>.<tailnet>.ts.net:7443`.
 
 - **Ative uma vez por tailnet:** no [painel de DNS da Tailscale](https://login.tailscale.com/admin/dns), ligue
@@ -309,6 +309,30 @@ MagicDNS da máquina (Let's Encrypt, válido em qualquer navegador), em `https:/
 Ao trocar do endereço HTTP para o HTTPS, o navegador trata os dois como sites diferentes. Na tailnet isso não muda
 quem você é: o perfil vem do login da Tailscale e o dispositivo vem da máquina, então o mesmo aparelho continua
 sendo o mesmo dispositivo. Só o tema escolhido volta ao padrão uma vez.
+
+<a name="notificacoes"></a>
+#### Notificações
+
+| Situação | O que acontece |
+|---|---|
+| teiachat aberto, em outra conversa | som curto e bolinha na conversa |
+| aba em segundo plano | notificação do sistema, contador no título e bolinha no ícone da aba |
+| app fechado ou celular bloqueado | notificação push (Web Push) |
+
+- **Como ativar:** pelo aviso discreto que aparece uma vez, ou em **Perfil → Notificações** (vale por aparelho). O
+  navegador só pede permissão depois de um clique seu. Ali também dá para testar, desligar o som e esconder o
+  texto da mensagem.
+- **iPhone e iPad (iOS 16.4+):** abra o endereço `https://`, toque em **Compartilhar → Adicionar à Tela de
+  Início** e ative as notificações no app que aparece na tela inicial. No Safari comum o iOS não entrega push.
+- **O que avisa, por conversa:** pelo sino 🔔 no topo da conversa. Padrão: conversas 1x1 e canais privados avisam
+  toda mensagem; canais públicos só quando alguém te menciona (`@nome`, `@todos`) ou responde a você. Também dá
+  para escolher "Todas" ou "Nada".
+- **Sem duplicar:** o push só sai quando você não está com o teiachat aberto em nenhum aparelho; suas próprias
+  mensagens nunca notificam.
+- **Privacidade:** o servidor envia o push pelo serviço do seu navegador (Apple, Google, Mozilla ou Microsoft),
+  criptografado de ponta a ponta até o seu aparelho: o serviço não lê o conteúdo. Com "Mostrar o texto"
+  desligado, nem o texto cifrado sai do servidor, só "Fulano · Nova mensagem". O servidor precisa de acesso
+  à internet para alcançar esses serviços.
 
 <p align="right"><a href="#topo">↑ voltar ao topo</a></p>
 

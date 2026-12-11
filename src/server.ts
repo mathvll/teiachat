@@ -1,6 +1,8 @@
 import type { Server, ServerWebSocket, WebSocketHandler } from "bun";
 import { GENERAL, openDb, type Channel, type Db, type Device, type Message, type User } from "./db";
 import { can, roleNames, type RoleMap } from "./roles";
+import { newVapid, pushSender, validSubscription, type PushSender, type Vapid } from "./push";
+import { isMention, pushPayload, shouldNotify } from "./notify";
 import { listAddrs } from "./net";
 import { whois, selfDnsName, normalizeIp, type Tailnet } from "./tailscale";
 import { ASSETS, contentType } from "./assets";
@@ -50,7 +52,12 @@ export type Options = {
   setHost?: string | null;
   /** How often to look for changes made by another process (e.g. `teiachat anfitriao set`). Default 1 s. */
   watchMs?: number;
+  /** Delivers one Web Push notification. Default: real push services; injectable for tests. */
+  push?: (vapid: Vapid) => PushSender;
 };
+
+/** Identifies this server to push services (RFC 8292 "sub"). Never a person's address. */
+const PUSH_SUBJECT = "https://github.com/mathvll/teiachat";
 
 export type TlsOptions = {
   cert: string;
@@ -164,6 +171,48 @@ export function createServer(opts: Options = {}) {
         for (const s of socks) if (s !== except) s.send(frame);
   };
   const channelOf = (m: any): string => (typeof m?.channelId === "string" && m.channelId ? m.channelId : GENERAL);
+
+  // ---------- notifications ----------
+  // The VAPID key pair is created once and kept in the database, so subscriptions survive restarts.
+  let vapid: Vapid;
+  try {
+    vapid = JSON.parse(db.setting("vapid") ?? "");
+    if (!vapid?.publicKey || !vapid.privateJwk?.d) throw new Error();
+  } catch {
+    vapid = newVapid();
+    db.setSetting("vapid", JSON.stringify(vapid));
+  }
+  const sendPush: PushSender = (opts.push ?? ((v) => pushSender(v, PUSH_SUBJECT)))(vapid);
+  /** In front of the chat on any tab/device right now. */
+  const activeNow = (userId: string) => {
+    for (const socks of online.get(userId)?.values() ?? []) for (const s of socks) if (s.data.idleSince == null) return true;
+    return false;
+  };
+  async function deliverPush(sub: { endpoint: string; p256dh: string; auth: string }, payload: object) {
+    const r = await sendPush(sub, payload);
+    if (r.ok) db.pushOk(sub.endpoint);
+    else if (r.gone) db.dropPushSub(sub.endpoint);
+    else db.pushFailed(sub.endpoint);
+    return r.ok;
+  }
+  /** Push a new message to everyone it concerns who isn't looking at the chat (fire and forget). */
+  function notifyMessage(ch: Channel, msg: Message, sender: User) {
+    const audience = ch.kind === "public" ? db.users().map((u) => u.id) : (ch.members ?? []);
+    for (const uid of audience) {
+      if (uid === sender.id || activeNow(uid)) continue;
+      const subs = db.pushSubsOfUser(uid);
+      if (!subs.length) continue;
+      const u = db.user(uid);
+      if (!u) continue;
+      const mention = isMention(msg.text, u.name);
+      const reply = msg.reply?.userId === uid;
+      if (!shouldNotify(db.notifyLevel(uid, ch), { mention, reply })) continue;
+      for (const sub of subs) {
+        const payload = pushPayload({ sender: sender.name, channel: ch, text: msg.text, preview: !!sub.preview });
+        void deliverPush(sub, payload);
+      }
+    }
+  }
 
   // ---------- roles ----------
   /** Manual choice (roles table) wins; otherwise the Anfitrião is this machine's Tailscale login. */
@@ -335,6 +384,7 @@ export function createServer(opts: Options = {}) {
           channels: db.channelsFor(r.user.id),
           channelId: GENERAL,
           roles,
+          notify: { vapid: vapid.publicKey, prefs: db.notifyPrefs(r.user.id) },
           messages,
           hasMore: messages.length === PAGE,
           online: onlineList(),
@@ -366,6 +416,7 @@ export function createServer(opts: Options = {}) {
           deliver(ch, { t: "msg", msg });
           ok({ id: msg.id });
           if (emit) emit({ type: "msg", msg, channel: ch, user: me, device: dev, at: msg.createdAt });
+          notifyMessage(ch, msg, me);
           return;
         }
         case "edit": {
@@ -463,6 +514,42 @@ export function createServer(opts: Options = {}) {
           if (idle && was == null) recheckLater();
           presence();
           ok();
+          return;
+        }
+        case "push.subscribe": {
+          // This browser's push subscription (from PushManager.subscribe with our VAPID key).
+          const sub = validSubscription(m.subscription);
+          if (!sub) return err("bad_subscription", "inscrição de notificação inválida");
+          db.savePushSub(dev.id, me.id, sub, m.preview !== false);
+          ok();
+          return;
+        }
+        case "push.unsubscribe": {
+          if (typeof m.endpoint === "string") db.dropPushSub(m.endpoint, dev.id);
+          ok();
+          return;
+        }
+        case "push.test": {
+          // "Testar": a notification to this device's browsers, right now.
+          const subs = db.pushSubsOfDevice(dev.id).filter((x) => typeof m.endpoint !== "string" || x.endpoint === m.endpoint);
+          if (!subs.length) return err("no_subscription", "este aparelho não está inscrito");
+          void Promise.all(subs.map((sub) =>
+            deliverPush(sub, { title: "teiachat", body: "As notificações estão funcionando 🎉", tag: "teia-test", channelId: GENERAL, url: "/" })))
+            .then((results) => {
+              const sent = results.filter(Boolean).length;
+              if (sent) ok({ sent });
+              else err("push_failed", "o serviço de notificações não aceitou o envio");
+            });
+          return;
+        }
+        case "notify.set": {
+          // How much a conversation notifies me: all | mentions | none, or null = default.
+          const channelId = channelOf(m);
+          if (!db.canSee(me.id, channelId)) return err("forbidden", "você não está nesta conversa");
+          const level = m.level === null ? null : ["all", "mentions", "none"].includes(m.level) ? m.level : undefined;
+          if (level === undefined) return err("bad_level", "nível inválido");
+          db.setNotifyLevel(me.id, channelId, level);
+          ok({ prefs: db.notifyPrefs(me.id) });
           return;
         }
         case "typing": {

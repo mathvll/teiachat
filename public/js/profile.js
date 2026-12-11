@@ -4,6 +4,7 @@
 // Join mode: required, can't be dismissed, the button is enabled as soon as there is a name.
 // Edit mode: closes with ✕, Esc or a tap outside; "Salvar" is enabled only when something
 // changed. Saving shows the shared loader, then ✓, then the dialog closes by itself.
+import { renderSettings } from "./notify.js";
 import { E, S, guessDevice, isTouch } from "./state.js";
 import { paintAvatar } from "./render.js";
 import { request } from "./socket.js";
@@ -71,6 +72,8 @@ function open() {
   E.profileDlg.dataset.mode = mode;
   E.profileClose.hidden = mode === "join";
   noteField().hidden = mode === "join"; // keep the first screen short
+  E.notifySection.hidden = mode === "join";
+  if (mode !== "join") renderSettings();
   preview();
   sync();
   if (!E.profileDlg.open) E.profileDlg.showModal();

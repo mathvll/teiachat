@@ -1,4 +1,5 @@
 // DOM rendering: message list, typing bubble, header bits. No socket logic here.
+import { setBadge } from "./notify.js";
 import { E, S, user, device, deviceIcon, initial, sameDay, hhmm, oneLine, isHost, ROLE_LABEL } from "./state.js";
 import { dots, leave, reducedMotion, toast } from "./ui.js";
 
@@ -313,6 +314,7 @@ export function updateTitle() {
   const ch = S.channels.get(S.channelId);
   const name = !ch ? "teiachat" : ch.kind === "dm" ? user(ch.members.find((u) => u !== S.me?.id) ?? ch.members[0]).name : `#${ch.name}`;
   document.title = `${S.unread ? `(${S.unread}) ` : ""}${ch ? `${name} · teiachat` : "teiachat"}`;
+  setBadge(S.unread);
 }
 
 // ---------- scrolling ----------
