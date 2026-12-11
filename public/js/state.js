@@ -27,7 +27,17 @@ export const S = {
   editing: null,
   unread: 0,
   typers: new Map(),
+  // channels
+  channels: new Map(), // id -> { id, kind: public|private|dm, name, members, createdBy, lastId }
+  channelId: "geral", // the open conversation; S.order/S.hasMore belong to it
+  views: new Map(), // channelId -> { order, hasMore } kept while another channel is open
+  read: readMarks(), // channelId -> newest message id seen
+  roles: { anfitriao: null }, // role -> userId, decided by the server
 };
+
+function readMarks() {
+  try { return JSON.parse(store.get("teia.read") || "{}") || {}; } catch { return {}; }
+}
 
 const $ = (id) => document.getElementById(id);
 const all = (sel) => [...document.querySelectorAll(sel)];
@@ -36,6 +46,11 @@ export const E = {
   list: $("list"), scroller: $("scroller"), loadMore: $("loadMore"), jump: $("jump"),
   form: $("form"), input: $("input"), sendBtn: $("sendBtn"),
   ctx: $("ctx"), ctxLabel: $("ctxLabel"), ctxCancel: $("ctxCancel"), typing: $("typing"),
+  channels: $("channels"), dms: $("dms"), newChannel: $("newChannel"), newDm: $("newDm"), roomName: $("roomName"),
+  channelDlg: $("channelDlg"), channelForm: $("channelForm"), channelTitle: $("channelTitle"), chTabs: $("chTabs"),
+  chName: $("chName"), chNameErr: $("chNameErr"), chAll: $("chAll"), chPeopleWrap: $("chPeopleWrap"), chPeople: $("chPeople"),
+  chCount: $("chCount"), chToggleAll: $("chToggleAll"), dmFrom: $("dmFrom"), dmFromWrap: $("dmFromWrap"), dmTo: $("dmTo"),
+  dmToLabel: $("dmToLabel"), dmNote: $("dmNote"), chSubmit: $("chSubmit"),
   people: $("people"), peopleMore: $("peopleMore"), peopleCount: $("peopleCount"), version: $("version"),
   sheet: $("sheet"), sheetPreview: $("sheetPreview"),
   profileDlg: $("profileDlg"), profileForm: $("profileForm"), profileTitle: $("profileTitle"), profileSubmit: $("profileSubmit"),
@@ -58,6 +73,11 @@ export const initial = (name) => ([...(name || "?")][0] || "?").toUpperCase();
 export const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 export const hhmm = (ts) => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 export const oneLine = (s, n) => s.replace(/\s+/g, " ").slice(0, n);
+
+/** Role tags shown next to names. The server decides; the client only displays. */
+export const isHost = (id) => !!id && S.roles.anfitriao === id;
+export const amHost = () => isHost(S.me?.id);
+export const ROLE_LABEL = "Anfitrião";
 
 /** "online" | "away" | "offline" — decided by the server from open connections. */
 export const statusOf = (id) => (!S.online.has(id) ? "offline" : S.away.has(id) ? "away" : "online");

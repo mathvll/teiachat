@@ -37,9 +37,21 @@
         <button class="icon-btn sb-close" data-close-drawer title="Fechar">✕</button>
       </div>
 
-      <nav class="sb-section">
-        <h3>Canais</h3>
-        <div class="channel active"><span>#</span> geral</div>
+      <nav class="sb-section chans" aria-label="Canais e conversas">
+        <h3 class="sb-h"><span>Canais</span>
+          <button id="newChannel" class="sb-add" type="button" title="Novo canal" aria-label="Novo canal" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </h3>
+        <ul id="channels" class="channels">
+          <li><button class="channel active" data-ch="geral"><span class="ch-ic">#</span><span class="ch-name">geral</span></button></li>
+        </ul>
+        <h3 class="sb-h"><span>Conversas</span>
+          <button id="newDm" class="sb-add" type="button" title="Nova conversa 1x1" aria-label="Nova conversa 1x1">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </h3>
+        <ul id="dms" class="channels"></ul>
       </nav>
 
       <section class="sb-section grow" aria-labelledby="peopleTitle">
@@ -70,7 +82,7 @@
       <header class="top">
         <button class="icon-btn compact-only" data-open-drawer title="Menu">☰</button>
         <div class="room">
-          <b># geral</b>
+          <b id="roomName"><span class="room-ic">#</span> geral</b>
           <button class="room-sub" data-open-drawer><span class="dot"></span><span class="room-sub-text">conectando…</span></button>
         </div>
         <div class="spacer"></div>
@@ -170,6 +182,66 @@
 
       <footer class="modal-foot">
         <button class="primary" id="profileSubmit"><span class="btn-label">Entrar</span></button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- New channel (Anfitrião) / new 1x1 (everyone) -->
+  <dialog id="channelDlg" class="modal" aria-labelledby="channelTitle">
+    <form method="dialog" id="channelForm" class="setup" novalidate>
+      <header class="modal-head">
+        <h2 id="channelTitle">Novo canal</h2>
+        <button type="button" class="icon-btn modal-x" data-close-channel title="Fechar" aria-label="Fechar">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+
+      <div class="modal-body">
+        <div id="chTabs" class="seg" role="tablist">
+          <button type="button" role="tab" data-tab="channel" aria-selected="true"><span>#</span> Canal</button>
+          <button type="button" role="tab" data-tab="dm" aria-selected="false"><span>💬</span> Conversa 1x1</button>
+        </div>
+
+        <!-- channel -->
+        <div data-pane="channel" class="pane">
+          <label class="field">
+            <span class="field-label">Nome <span class="hint">único · sem repetir assunto</span></span>
+            <span class="input-wrap prefixed"><span class="prefix">#</span>
+              <input id="chName" maxlength="32" placeholder="ex.: projetos" autocomplete="off" enterkeyhint="next" />
+            </span>
+            <small id="chNameErr" class="field-err" aria-live="polite"></small>
+          </label>
+
+          <div class="field">
+            <span class="field-label">Quem participa</span>
+            <label class="toggle-row">
+              <input type="checkbox" id="chAll" checked />
+              <span class="toggle-text"><b>Todos</b><small>canal público · inclui quem entrar depois</small></span>
+            </label>
+            <div id="chPeopleWrap" class="check-wrap" hidden>
+              <div class="check-head"><small id="chCount" class="muted"></small><button type="button" id="chToggleAll" class="link-btn">Marcar todos</button></div>
+              <ul id="chPeople" class="check-list"></ul>
+              <small class="muted">🔒 canal privado: só quem estiver marcado vê. Você entra sempre.</small>
+            </div>
+          </div>
+        </div>
+
+        <!-- 1x1 -->
+        <div data-pane="dm" class="pane" hidden>
+          <div id="dmFromWrap" class="field">
+            <span class="field-label">Entre <span class="hint">você, ou duas outras pessoas (ponte)</span></span>
+            <ul id="dmFrom" class="pick-list" role="radiogroup"></ul>
+          </div>
+          <div class="field">
+            <span class="field-label" id="dmToLabel">Com quem?</span>
+            <ul id="dmTo" class="pick-list" role="radiogroup"></ul>
+          </div>
+          <small id="dmNote" class="muted"></small>
+        </div>
+      </div>
+
+      <footer class="modal-foot">
+        <button class="primary" id="chSubmit" disabled><span class="btn-label">Criar canal</span></button>
       </footer>
     </form>
   </dialog>

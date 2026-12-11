@@ -5,6 +5,7 @@ import { renderPeople } from "./people.js";
 import { clearCtx, autosize } from "./composer.js";
 import { openJoin, joined } from "./profile.js";
 import { reportActivity } from "./activity.js";
+import { GENERAL, markRead, onBackgroundMessage, onChannel, onRoles, renderChannels, renderRoom, restoreChannel } from "./channels.js";
 
 let ws, retry = 0, pingTimer, retryTimer;
 
@@ -109,6 +110,11 @@ function handle(m) {
       S.name = m.me.name; store.set("teia.name", m.me.name);
       S.users = new Map(m.users.map((u) => [u.id, u]));
       S.lastSeen = new Map(m.users.filter((u) => u.lastSeen).map((u) => [u.id, u.lastSeen]));
+      const previous = S.loaded ? S.channelId : null;
+      S.roles = m.roles ?? { anfitriao: null };
+      S.channels = new Map((m.channels ?? []).map((c) => [c.id, c]));
+      S.views = new Map();
+      S.channelId = m.channelId ?? GENERAL;
       S.msgs = new Map(m.messages.map((x) => [x.id, x]));
       S.order = m.messages.map((x) => x.id);
       setPresence(m.online);
@@ -120,6 +126,7 @@ function handle(m) {
       R.setConn("on");
       R.renderMe();
       renderPeople();
+      restoreChannel(previous);
       reportActivity();
       joined();
       ping(); clearInterval(pingTimer); pingTimer = setInterval(ping, 10_000);
@@ -128,6 +135,15 @@ function handle(m) {
     }
     case "msg": {
       const x = m.msg;
+      if ((x.channelId ?? GENERAL) !== S.channelId) {
+        S.msgs.set(x.id, x);
+        onBackgroundMessage(x);
+        if (document.hidden && x.userId !== S.me?.id) { S.unread++; R.updateTitle(); }
+        break;
+      }
+      const ch = S.channels.get(S.channelId);
+      if (ch) ch.lastId = Math.max(ch.lastId || 0, x.id);
+      if (!document.hidden) markRead();
       const stick = R.atBottom() || x.userId === S.me?.id;
       S.msgs.set(x.id, x);
       // Their typing bubble turns into the message: drop it without an exit animation.
@@ -154,6 +170,20 @@ function handle(m) {
     }
     case "history": {
       for (const x of m.messages) S.msgs.set(x.id, x);
+      const id = m.channelId ?? GENERAL;
+      if (id !== S.channelId) {
+        // arrived after switching away: keep it for when that conversation opens again
+        if (!m.older) S.views.set(id, { order: m.messages.map((x) => x.id), hasMore: m.hasMore });
+        break;
+      }
+      if (!m.older) {
+        S.order = m.messages.map((x) => x.id);
+        S.hasMore = m.hasMore;
+        S.loadingMore = false;
+        R.renderAll();
+        R.toBottom();
+        break;
+      }
       S.order = [...new Set([...m.messages.map((x) => x.id), ...S.order])].sort((a, b) => a - b);
       S.hasMore = m.hasMore;
       S.loadingMore = false;
@@ -168,6 +198,8 @@ function handle(m) {
       if (m.user.id === S.me?.id) { S.me = m.user; R.renderMe(); }
       R.refreshUser(m.user.id);
       renderPeople();
+      renderChannels();
+      renderRoom();
       if (isNew && m.user.id !== S.me?.id) R.toast(`${m.user.name} entrou na teia 👋`);
       break;
     }
@@ -183,8 +215,19 @@ function handle(m) {
     case "presence":
       setPresence(m.online);
       renderPeople();
+      renderChannels();
+      break;
+    case "channel":
+      onChannel(m.channel, m.channel.createdBy === S.me?.id);
+      break;
+    case "roles":
+      onRoles(m.roles);
+      R.refreshAllMsgs();
+      R.renderMe();
+      renderPeople();
       break;
     case "typing":
+      if ((m.channelId ?? GENERAL) !== S.channelId) break;
       clearTimeout(S.typers.get(m.userId));
       S.typers.set(m.userId, setTimeout(() => { S.typers.delete(m.userId); R.renderTyping(); }, 3500));
       R.renderTyping();

@@ -171,6 +171,18 @@ As outras pessoas abrem o endereço no navegador, seja no computador, no celular
   </tr>
   <tr>
     <td valign="top">
+      <h4>👑 Anfitrião e canais</h4>
+      Quem sobe o servidor é o Anfitrião, com selo próprio, e só ele cria canais: públicos (todo mundo, inclusive
+      quem entrar depois) ou privados, com pessoas escolhidas. Nomes não se repetem.
+    </td>
+    <td valign="top">
+      <h4>🔒 Conversas 1x1</h4>
+      Toque em alguém para conversar a sós. O Anfitrião também pode abrir uma conversa entre duas outras pessoas.
+      O servidor só entrega mensagens privadas a quem participa delas.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
       <h4>🖥️ Layout para cada tela</h4>
       Celular, tablet e desktop têm layouts próprios, com menu de ações por toque no celular e modo escuro
       automático que segue o sistema.
@@ -212,6 +224,7 @@ teiachat menu              # menu interativo
 | `teiachat stop` | para o servidor que está rodando (em outro terminal, em segundo plano ou como serviço) |
 | `teiachat check` | testa LAN, tailnet e MagicDNS e mostra a identidade que o servidor enxerga |
 | `teiachat doctor` | diagnóstico completo (porta, Tailscale, firewall, banco, disco) com dica de correção |
+| `teiachat anfitriao` | mostra quem é o Anfitrião; `set <login\|nome>` troca, `remove` volta ao automático. Funciona com o servidor rodando |
 | `teiachat db backup` | cópia consistente do banco, mesmo com o servidor rodando |
 | `teiachat db restore <arquivo>` | restaura um backup, fazendo antes uma cópia de segurança do banco atual |
 | `teiachat db stats` · `teiachat db list` | números do banco · lista de backups |
@@ -238,6 +251,37 @@ teiachat start --https off         # sem HTTPS, só HTTP
 | `--db` | `TEIA_DB` | `data/teiachat.db` | caminho do arquivo SQLite |
 | `--https` | `TEIA_HTTPS` | `auto` | `auto` (liga quando a tailnet permite), `on` (obrigatório) ou `off` |
 | `--https-port` | `TEIA_HTTPS_PORT` | `7443` | porta do HTTPS |
+| `--anfitriao` | `TEIA_ANFITRIAO` | login da Tailscale desta máquina | login da Tailscale de quem será o Anfitrião |
+
+#### Anfitrião e canais
+
+O Anfitrião é quem cria canais e pode abrir uma conversa 1x1 entre duas outras pessoas. Existe um só por vez.
+
+- **Automático:** é o login da Tailscale da máquina onde o servidor roda. Vale para todos os aparelhos dessa
+  pessoa, porque o papel fica no usuário, não no dispositivo.
+- **Escolhido à mão:** útil num servidor compartilhado ou com tag na Tailscale. A escolha fica salva no banco e
+  vale mais que o automático:
+
+  ```bash
+  teiachat start --anfitriao voce@gmail.com   # ao subir
+  teiachat anfitriao set voce@gmail.com       # a qualquer momento, até com o servidor rodando (aplica em ~1 s)
+  teiachat anfitriao set Ana                  # pelo nome de quem já entrou
+  teiachat anfitriao remove                   # volta ao automático
+  ```
+
+  Se a pessoa ainda não entrou no chat, ela vira Anfitrião quando entrar.
+- **Quem pode trocar:** só quem tem acesso ao terminal da máquina do servidor. O navegador nunca define papéis.
+
+Os canais são de três tipos:
+
+| Tipo | Quem vê | Quem cria |
+|---|---|---|
+| público (`#projetos`) | todo mundo, inclusive quem entrar depois | Anfitrião |
+| privado (🔒) | só as pessoas escolhidas (o Anfitrião entra sempre) | Anfitrião |
+| 1x1 | só as duas pessoas | qualquer pessoa com outra; o Anfitrião também entre duas outras pessoas |
+
+As mensagens que já existiam ficam no `#geral`. Conversas privadas e 1x1 não aparecem no painel nem no log do
+terminal, mas ficam no arquivo do banco como as demais: quem tem acesso à máquina do servidor consegue lê-las.
 
 #### HTTPS na tailnet
 
@@ -347,18 +391,24 @@ JSON em `ws://host:porta/ws`. O servidor envia `intro` primeiro, e o cliente res
 |---|---|
 | `{t:"hello", token?, name?, avatar?, device?, os?}` | entra no chat; sem `token`, cria um novo dispositivo |
 | `{t:"profile", name?, avatar?, device?}` | atualiza o perfil ou o nome deste dispositivo |
-| `{t:"send", text, replyTo?}` | envia uma mensagem |
+| `{t:"send", channelId?, text, replyTo?}` | envia uma mensagem (sem `channelId`: `geral`) |
 | `{t:"edit", id, text}` · `{t:"delete", id}` | só nas próprias mensagens |
-| `{t:"history", before}` | página anterior (80 mensagens) |
-| `{t:"typing"}` · `{t:"ping", at}` | |
+| `{t:"history", channelId?, before?}` | sem `before`: as últimas 80; com `before`: a página anterior |
+| `{t:"channel.create", name, members?}` | Anfitrião; sem `members` é público, com a lista é privado |
+| `{t:"dm.open", userId, from?}` | abre (ou reabre) um 1x1; `from` (outra pessoa) só para o Anfitrião |
+| `{t:"typing", channelId?}` · `{t:"activity", idle}` · `{t:"ping", at}` | |
+
+Qualquer pedido pode levar `ref`; a resposta é `{t:"ok", ref, …}` ou `{t:"error", ref, code, msg}`.
 
 | servidor → cliente | |
 |---|---|
 | `intro` | `{tailnet: {login, displayName, picture, host, os} \| null, existing}` |
-| `welcome` | `{me, device, token, users, devices, messages, hasMore, online}` |
-| `msg` / `edited` | `{msg}` com a prévia da resposta |
-| `deleted` | `{id}` |
-| `history` · `user` · `device` · `presence` · `typing` · `resync` · `pong` · `error` | |
+| `welcome` | `{me, device, token, users, devices, channels, channelId, roles, messages, hasMore, online}` |
+| `msg` / `edited` | `{msg}` com `channelId` e a prévia da resposta; só para quem vê o canal |
+| `deleted` | `{id, channelId}` |
+| `channel` | `{channel}` quando um canal ou 1x1 em que você está é criado |
+| `roles` | `{roles: {anfitriao: userId \| null}}` quando o Anfitrião muda |
+| `history` · `user` · `device` · `presence` · `typing` · `resync` · `pong` · `ok` · `error` | |
 </details>
 
 <details>

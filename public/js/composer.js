@@ -67,7 +67,7 @@ export function initComposer() {
   E.input.addEventListener("input", () => {
     autosize();
     const now = Date.now();
-    if (!S.editing && E.input.value && now - lastTyping > 2000) { lastTyping = now; out({ t: "typing" }); }
+    if (!S.editing && E.input.value && now - lastTyping > 2000) { lastTyping = now; out({ t: "typing", channelId: S.channelId }); }
   });
 
   E.input.addEventListener("keydown", (e) => {
@@ -88,7 +88,7 @@ export function initComposer() {
     const text = E.input.value.trim();
     if (!text) return;
     const editing = S.editing, replyTo = S.replyTo;
-    const frame = editing ? { t: "edit", id: editing, text } : { t: "send", text, replyTo };
+    const frame = editing ? { t: "edit", id: editing, text } : { t: "send", channelId: S.channelId, text, replyTo };
     // Clear right away (feels instant); the button shows the shared loader only if the
     // server takes a moment, and the text comes back if it never confirms.
     const pending = request(frame);

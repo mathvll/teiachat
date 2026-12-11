@@ -169,7 +169,7 @@ export function initActions() {
     cancelHold();
     if (atBottom()) E.jump.hidden = true;
     if (E.scroller.scrollTop < 300 && S.hasMore && !S.loadingMore && S.order.length) {
-      S.loadingMore = out({ t: "history", before: S.order[0] });
+      S.loadingMore = out({ t: "history", channelId: S.channelId, before: S.order[0] });
       renderLoadMore();
     }
   }, { passive: true });

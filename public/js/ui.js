@@ -114,3 +114,35 @@ export async function copyText(text) {
   if (prev && prev !== document.body) prev.focus?.({ preventScroll: true });
   return ok;
 }
+
+/**
+ * Open a <dialog class="modal">. If the card isn't on screen once the entrance should be over (some mobile
+ * browsers leave a top-layer animation stuck at its first frame), drop the motion so it's still usable.
+ */
+export function openModal(dlg) {
+  dlg.classList.remove("leaving", "static");
+  if (!dlg.open) dlg.showModal();
+  setTimeout(() => {
+    if (!dlg.open || dlg.classList.contains("leaving")) return;
+    const r = dlg.getBoundingClientRect();
+    const vh = window.visualViewport?.height ?? innerHeight;
+    const onScreen = r.height > 40 && r.top < vh - 40 && r.bottom > 40 && getComputedStyle(dlg).opacity !== "0";
+    if (!onScreen) dlg.classList.add("static");
+  }, 650);
+}
+
+/** Close a modal with its exit animation. */
+export function closeModal(dlg) {
+  if (!dlg.open || dlg.classList.contains("leaving")) return;
+  if (reducedMotion() || dlg.classList.contains("static")) return dlg.close();
+  dlg.classList.add("leaving");
+  const anims = dlg.getAnimations?.({ subtree: true }) ?? [];
+  Promise.race([
+    Promise.all(anims.map((a) => a.finished.catch(() => {}))),
+    new Promise((r) => setTimeout(r, 400)),
+  ]).then(() => {
+    if (!dlg.classList.contains("leaving")) return;
+    dlg.classList.remove("leaving");
+    dlg.close();
+  });
+}

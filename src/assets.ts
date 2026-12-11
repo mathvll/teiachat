@@ -31,6 +31,8 @@ import uiJs from "../public/js/ui.js" with { type: "file" };
 import peopleJs from "../public/js/people.js" with { type: "file" };
 // @ts-ignore -- embedded as a file, not type-checked
 import activityJs from "../public/js/activity.js" with { type: "file" };
+// @ts-ignore -- embedded as a file, not type-checked
+import channelsJs from "../public/js/channels.js" with { type: "file" };
 
 const s = (p: unknown) => p as string;
 
@@ -53,6 +55,7 @@ export const ASSETS: Record<string, string> = {
   "/js/ui.js": s(uiJs),
   "/js/people.js": s(peopleJs),
   "/js/activity.js": s(activityJs),
+  "/js/channels.js": s(channelsJs),
 };
 
 const TYPES: Record<string, string> = {

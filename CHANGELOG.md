@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Added
+- **Anfitrião**: the host of the chat, with a badge next to their name. By default it's the Tailscale login of the
+  machine the server runs on, on every device of theirs. Only one at a time. Set it by hand with
+  `teiachat start --anfitriao <login>`, `TEIA_ANFITRIAO`, the setup, or `teiachat anfitriao set <login|nome>`
+  (works while the server runs: applied within a second); `teiachat anfitriao remove` goes back to automatic.
+  Roles are a list of permissions per role, so more roles can come later.
+- **Channels**: the Anfitrião creates public channels (everyone, including people who join later; the default) or
+  private ones with chosen people. Names are unique ignoring case and accents. Sidebar with channels, 1x1s and
+  unread dots; empty and loading states; drafts kept per conversation.
+- **1x1 conversations**: tap someone in the people list to talk privately. The Anfitrião can also open a 1x1
+  between two other people (they're told; the Anfitrião isn't in it).
+- Private channels and 1x1s are enforced by the server (sending, history, typing and delivery only for members)
+  and their text never shows in the terminal dashboard or log.
 - **HTTPS on the tailnet** with the machine's Tailscale certificate (Let's Encrypt), served by teiachat itself on
   `https://<machine>.<tailnet>.ts.net:7443`, so identity still comes from `tailscale whois`. On by default when
   the tailnet has HTTPS certificates enabled (`--https auto|on|off`, `--https-port`, `TEIA_HTTPS`,
@@ -15,10 +27,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   tests the HTTPS route.
 
 ### Changed
+- Schema v5: existing messages move to `#geral`. **Don't run 0.5.x on a v5 database**: it ignores channels and
+  would show private messages in `#geral`. To go back, restore the backup made before updating
+  (`teiachat db backup` first, `teiachat db restore <file>` to go back).
 - On the tailnet, a second browser on the same machine (or the same browser on the HTTPS address) reuses that
   machine's device instead of showing up as a new one. Tailscale tells the server which machine is connecting, so
-  the browser can't fake it. Schema v4: a device can have several tokens (migrated automatically; an older
-  teiachat still opens the database).
+  the browser can't fake it. Schema v4: a device can have several tokens (migrated automatically).
 - Plain HTTP requests for the MagicDNS name redirect to HTTPS when it is on. LAN and IP access stay on HTTP.
 - The dashboard and the startup banner list the HTTPS address first, and the QR code points to it.
 

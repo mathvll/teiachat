@@ -7,9 +7,10 @@
 //
 // Rows are keyed by user id and updated in place, so a status change animates the dot and
 // a reorder slides rows to their new place (FLIP) instead of rebuilding the list.
-import { E, S, user, device, deviceIcon, statusOf, ago } from "./state.js";
+import { E, S, user, device, deviceIcon, statusOf, ago, isHost, ROLE_LABEL } from "./state.js";
 import { paintAvatar } from "./render.js";
-import { reducedMotion } from "./ui.js";
+import { reducedMotion, toast } from "./ui.js";
+import { openDm, renderRoom } from "./channels.js";
 
 const STEP = 5;
 const RANK = { online: 0, away: 1, offline: 2 };
@@ -48,7 +49,7 @@ function rowEl(id) {
   li.dataset.user = id;
   li.innerHTML =
     `<span class="avatar"></span>` +
-    `<span class="who"><span class="nm"></span><small></small></span>` +
+    `<span class="who"><span class="nm-row"><span class="nm"></span><span class="role-tag" hidden></span></span><small></small></span>` +
     `<span class="devs"></span>`;
   return li;
 }
@@ -61,13 +62,17 @@ function fillRow(li, id) {
   li.classList.toggle("noted", !!u.note);
   paintAvatar(li.querySelector(".avatar"), u);
   li.querySelector(".nm").textContent = me ? `${u.name} (você)` : u.name;
+  const tag = li.querySelector(".role-tag");
+  tag.hidden = !isHost(id);
+  tag.textContent = ROLE_LABEL;
+  li.classList.toggle("can-dm", !me);
   const sub = subline(id, st);
   li.querySelector("small").textContent = sub;
   const devs = st === "offline" ? [] : [...(S.online.get(id) ?? [])].map(device);
   const icons = li.querySelector(".devs");
   icons.innerHTML = devs.map((d) => deviceIcon(d.os)).join("");
   icons.title = devs.map((d) => d.label).filter(Boolean).join(", ");
-  li.title = `${u.name} · ${LABEL[st]}${u.note ? ` · ${u.note}` : ""}`;
+  li.title = `${u.name}${isHost(id) ? ` · ${ROLE_LABEL}` : ""} · ${LABEL[st]}${u.note ? ` · ${u.note}` : ""}${me ? "" : " · toque para conversar a sós"}`;
 }
 
 /** Re-render the list. Cheap: rows are reused; only moved/new ones animate. */
@@ -131,16 +136,26 @@ export function renderPeople() {
   renderCounts();
 }
 
-/** "2 online · 1 ausente" in the sidebar title and the header. */
-export function renderCounts() {
+/** "2 online · 1 ausente" */
+export function countsText() {
   let on = 0, away = 0;
   for (const id of S.online.keys()) (S.away.has(id) ? away++ : on++);
-  const txt = away ? `${on} online · ${away} ausente${away > 1 ? "s" : ""}` : `${on} online`;
-  E.peopleCount.textContent = txt;
-  for (const el of E.roomSubs) el.textContent = txt;
+  return away ? `${on} online · ${away} ausente${away > 1 ? "s" : ""}` : `${on} online`;
+}
+
+/** Sidebar title count; the header line depends on the open conversation (channels.js). */
+export function renderCounts() {
+  E.peopleCount.textContent = countsText();
+  renderRoom();
 }
 
 export function initPeople() {
+  // tap someone → your 1x1 with them
+  E.people.addEventListener("click", (e) => {
+    const li = e.target.closest("li[data-user]");
+    if (!li || li.dataset.user === S.me?.id) return;
+    openDm(li.dataset.user).catch((err) => toast(err.message, "error"));
+  });
   E.peopleMore.addEventListener("click", () => {
     if (E.peopleMore.dataset.mode === "more") S.peopleLimit += STEP;
     else S.peopleLimit = STEP;

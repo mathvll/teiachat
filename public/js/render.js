@@ -1,5 +1,5 @@
 // DOM rendering: message list, typing bubble, header bits. No socket logic here.
-import { E, S, user, device, deviceIcon, initial, sameDay, hhmm, oneLine } from "./state.js";
+import { E, S, user, device, deviceIcon, initial, sameDay, hhmm, oneLine, isHost, ROLE_LABEL } from "./state.js";
 import { dots, leave, reducedMotion, toast } from "./ui.js";
 
 export { toast };
@@ -41,7 +41,7 @@ function msgEl(m, prev, next) {
   if (!grouped(m, next)) el.classList.add("tail");
   el.innerHTML =
     `<div class="avatar"></div>` +
-    `<div class="bubble"><div class="meta"><span class="name"></span></div><div class="q"></div><div class="body"></div>` +
+    `<div class="bubble"><div class="meta"><span class="name"></span><span class="role-tag" hidden></span></div><div class="q"></div><div class="body"></div>` +
     `<button class="reply-btn" data-act="reply" title="Responder" aria-label="Responder">${REPLY_SVG}</button></div>` +
     `<div class="actions"></div>`;
   fill(el, m);
@@ -59,6 +59,9 @@ export function fill(el, m) {
   const nm = el.querySelector(".name");
   nm.textContent = u.name;
   nm.style.color = u.color;
+  const tag = el.querySelector(".role-tag");
+  tag.hidden = !isHost(m.userId);
+  tag.textContent = ROLE_LABEL;
 
   const q = el.querySelector(".q");
   q.replaceChildren(...(m.reply ? [quoteEl(m.reply)] : []));
@@ -135,8 +138,42 @@ function linkify(node, text) {
   node.append(text.slice(last));
 }
 
+/** "Este é o começo de #projetos" / "… da sua conversa com Ana", for a conversation with no messages yet. */
+function emptyEl() {
+  const ch = S.channels.get(S.channelId);
+  const d = document.createElement("div");
+  d.className = "empty-ch";
+  const b = document.createElement("b");
+  const s = document.createElement("span");
+  if (ch?.kind === "dm") {
+    const peer = ch.members.find((u) => u !== S.me?.id) ?? ch.members[0];
+    b.textContent = user(peer).name;
+    s.textContent = "Começo da conversa de vocês. Só vocês dois veem estas mensagens.";
+  } else {
+    b.textContent = `#${ch?.name ?? "geral"}`;
+    s.textContent = ch?.kind === "private" ? `Canal privado: só as ${ch.members.length} pessoas dele veem estas mensagens.` : "Este é o começo do canal.";
+  }
+  d.append(b, s);
+  return d;
+}
+
+/** A conversation is being opened: the shared loader in the middle of the list. */
+export function renderLoading() {
+  const d = document.createElement("div");
+  d.className = "list-loading";
+  d.append(dots("carregando conversa"));
+  E.list.replaceChildren(d);
+  E.loadMore.hidden = true;
+}
+
+/** Re-fill every visible message in place (names, role tags) without rebuilding the list. */
+export function refreshAllMsgs() {
+  E.list.querySelectorAll(".msg").forEach((el) => fill(el, S.msgs.get(+el.dataset.id)));
+}
+
 export function renderAll() {
   const frag = document.createDocumentFragment();
+  if (!S.order.length && !S.hasMore) frag.append(emptyEl());
   const msgs = S.order.map((id) => S.msgs.get(id));
   msgs.forEach((m, i) => {
     const prev = msgs[i - 1];
@@ -163,6 +200,7 @@ export function renderLoadMore() {
 
 /** Append a live message. `animate` plays the iMessage-like entrance. */
 export function append(m, { animate = true } = {}) {
+  E.list.querySelector(".empty-ch, .list-loading")?.remove();
   const prev = S.msgs.get(S.order[S.order.length - 1]);
   S.order.push(m.id);
   if (!prev || !sameDay(prev.createdAt, m.createdAt)) E.list.append(dayEl(m.createdAt));
@@ -202,7 +240,15 @@ export function refreshDevice(id) {
 export function renderMe() {
   if (!S.me) return;
   for (const a of E.meAvatars) paintAvatar(a, S.me);
-  for (const n of E.meNames) n.textContent = S.me.name;
+  for (const n of E.meNames) {
+    n.textContent = S.me.name;
+    if (isHost(S.me.id)) {
+      const t = document.createElement("span");
+      t.className = "role-tag";
+      t.textContent = ROLE_LABEL;
+      n.append(" ", t);
+    }
+  }
   for (const d of E.meDevices) {
     const bits = [S.me.note || S.device?.label, "editar perfil"].filter(Boolean);
     d.textContent = bits.join(" · ");
@@ -264,7 +310,9 @@ export function renderTyping(instant = false) {
 }
 
 export function updateTitle() {
-  document.title = S.unread ? `(${S.unread}) teiachat` : "teiachat";
+  const ch = S.channels.get(S.channelId);
+  const name = !ch ? "teiachat" : ch.kind === "dm" ? user(ch.members.find((u) => u !== S.me?.id) ?? ch.members[0]).name : `#${ch.name}`;
+  document.title = `${S.unread ? `(${S.unread}) ` : ""}${ch ? `${name} · teiachat` : "teiachat"}`;
 }
 
 // ---------- scrolling ----------

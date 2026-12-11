@@ -7,6 +7,7 @@ import { initActions } from "./actions.js";
 import { initProfile, openEdit } from "./profile.js";
 import { initPeople } from "./people.js";
 import { initActivity } from "./activity.js";
+import { initChannels } from "./channels.js";
 import { updateTitle } from "./render.js";
 
 initTheme();
@@ -15,6 +16,7 @@ initActions();
 initProfile();
 initPeople();
 initActivity();
+initChannels();
 
 document.querySelectorAll("[data-edit-name]").forEach((b) => b.addEventListener("click", openEdit));
 
