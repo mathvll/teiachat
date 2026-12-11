@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-11
+
 ### Added
 - **Status "ausente"**: someone shows as away when every tab/device of theirs has been in the background (or
   untouched for 5 min) for 30 s. Comes back to online on the next interaction.
@@ -172,7 +174,8 @@ command names in hints, and the `service install` fix for the binary. 0.4.1 was 
 - Single-file binaries with the web client embedded (`bun run build:mac`, `build:windows`, …).
 - End-to-end tests with real WebSocket clients.
 
-[Unreleased]: https://github.com/mathvll/teiachat/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/mathvll/teiachat/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/mathvll/teiachat/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/mathvll/teiachat/compare/v0.4.0...v0.4.2
 [0.4.0]: https://github.com/mathvll/teiachat/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/mathvll/teiachat/releases/tag/v0.3.0
