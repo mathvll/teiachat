@@ -398,10 +398,17 @@ dialog.modal {
   padding: 0; width: min(400px, calc(100vw - 32px)); max-height: calc(100dvh - 32px);
   box-shadow: var(--shadow-l); overflow: hidden; outline: none;
 }
-dialog.modal[open] { display: flex; flex-direction: column; animation: modal-in .4s var(--spring) both; }
+dialog.modal[open] { display: flex; flex-direction: column; animation: modal-in .4s var(--spring); }
 dialog.modal::backdrop { background: var(--scrim); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: fade .25s var(--ease-out); }
 dialog.modal.leaving { animation: modal-out var(--dur-out) var(--ease-in) forwards; }
 dialog.modal.leaving::backdrop { animation: fade-out var(--dur-out) var(--ease-in) forwards; }
+/* Touch (iOS): a blurred backdrop under an animated top-layer dialog can leave the card unpainted.
+   Same recipe as the message sheet, which works there: a plain dimmed scrim. */
+@media (hover: none), (pointer: coarse) {
+  dialog.modal::backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+/* Safety net set by profile.js if the card isn't on screen after the entrance: no motion at all. */
+dialog.modal.static, dialog.modal.static::backdrop { animation: none !important; transform: none !important; opacity: 1 !important; }
 @keyframes modal-in { from { opacity: 0; transform: translateY(12px) scale(.96); } }
 @keyframes modal-out { to { opacity: 0; transform: translateY(8px) scale(.97); } }
 

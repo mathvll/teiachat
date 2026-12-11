@@ -74,16 +74,33 @@ function open() {
   preview();
   sync();
   if (!E.profileDlg.open) E.profileDlg.showModal();
+  ensureVisible();
   // Don't pop the keyboard on phones when just opening the profile.
   if (mode === "join" && !isTouch()) { E.nameInput.focus(); E.nameInput.select(); }
   else E.profileDlg.focus();
+}
+
+/**
+ * If the card isn't on screen once the entrance should be over (some mobile browsers leave a
+ * top-layer animation stuck at its first frame), drop the motion so the dialog is usable.
+ */
+function ensureVisible() {
+  const dlg = E.profileDlg;
+  dlg.classList.remove("static");
+  setTimeout(() => {
+    if (!dlg.open || dlg.classList.contains("leaving")) return;
+    const r = dlg.getBoundingClientRect();
+    const vh = window.visualViewport?.height ?? innerHeight;
+    const onScreen = r.height > 40 && r.top < vh - 40 && r.bottom > 40 && getComputedStyle(dlg).opacity !== "0";
+    if (!onScreen) dlg.classList.add("static");
+  }, 650);
 }
 
 /** Close with the exit animation. */
 export function closeProfile() {
   const dlg = E.profileDlg;
   if (!dlg.open || dlg.classList.contains("leaving")) return;
-  if (reducedMotion()) return dlg.close();
+  if (reducedMotion() || dlg.classList.contains("static")) return dlg.close();
   dlg.classList.add("leaving");
   const anims = dlg.getAnimations?.({ subtree: true }) ?? [];
   Promise.race([
