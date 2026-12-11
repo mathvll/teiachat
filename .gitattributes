@@ -3,3 +3,4 @@
 *.jpg binary
 *.ico binary
 .githooks/* text eol=lf
+*.gif binary

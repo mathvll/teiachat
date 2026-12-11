@@ -1,17 +1,56 @@
-# 🕸 teiachat
+<a name="topo"></a>
 
-Chat em tempo real para a sua **rede local** e, se você usa Tailscale, para a sua **tailnet**.
-Um binário, um arquivo SQLite, nada de nuvem e nada para configurar.
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/banner-light.svg">
+    <img alt="teiachat — chat em tempo real para a sua rede local e a sua VPN" src="docs/assets/banner-light.svg" width="640">
+  </picture>
+</div>
 
-<p>
-  <a href="https://github.com/mathvll/teiachat/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/mathvll/teiachat"></a>
-  <a href="LICENSE"><img alt="licença Sustainable Use" src="https://img.shields.io/badge/licen%C3%A7a-Sustainable%20Use-blue"></a>
-  <img alt="plataformas" src="https://img.shields.io/badge/macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-informational">
+<p align="center">
+  <a href="https://github.com/mathvll/teiachat/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/mathvll/teiachat?style=for-the-badge&color=4f6cf7&labelColor=161a24"></a>
+  <a href="https://github.com/mathvll/teiachat/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/mathvll/teiachat/ci.yml?branch=main&style=for-the-badge&label=CI&labelColor=161a24"></a>
+  <a href="LICENSE"><img alt="licença Sustainable Use 1.0" src="https://img.shields.io/badge/licen%C3%A7a-Sustainable%20Use%201.0-7c3aed?style=for-the-badge&labelColor=161a24"></a>
+  <img alt="plataformas" src="https://img.shields.io/badge/macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-3b4fd8?style=for-the-badge&labelColor=161a24">
+  <a href="https://bun.sh"><img alt="feito com Bun" src="https://img.shields.io/badge/feito%20com-Bun-f9f1e1?style=for-the-badge&logo=bun&logoColor=f9f1e1&labelColor=161a24"></a>
 </p>
 
----
+<p align="center">
+  Um binário, um arquivo SQLite, nada de nuvem e nada para configurar.<br>
+  Quem entra na conversa <b>não instala nada</b>: basta abrir o endereço no navegador.
+</p>
 
-## 📥 Instalação
+<p align="center">
+  <a href="#instalacao"><b>Instalação</b></a> ·
+  <a href="#uso"><b>Uso rápido</b></a> ·
+  <a href="#recursos"><b>Recursos</b></a> ·
+  <a href="#comandos"><b>Comandos</b></a> ·
+  <a href="#identidade"><b>Identidade</b></a> ·
+  <a href="#desenvolvimento"><b>Desenvolvimento</b></a>
+</p>
+
+<br>
+
+<a name="demo"></a>
+<img src="docs/assets/sections/01-demo.svg" alt="01 · Em ação" width="100%">
+
+<p align="center">
+  <img src="docs/assets/demo.gif" alt="Ana no notebook e Bruno no celular conversando no teiachat: mensagens em tempo real, resposta a uma mensagem e troca para o modo escuro" width="100%">
+</p>
+
+<p align="center"><sub>Notebook e celular na mesma Wi-Fi: mensagens em tempo real, respostas, quem está online com o seu recado e modo escuro, cada aparelho com o seu layout.</sub></p>
+
+<p align="center">
+  <img src="docs/assets/dashboard.gif" alt="Painel do teiachat no terminal: endereços de acesso, QR code, quem está online e atividade ao vivo" width="100%">
+</p>
+
+<p align="center"><sub>O painel do terminal mostra os endereços, um QR code para o celular, quem está online e a atividade ao vivo.</sub></p>
+
+<p align="right"><a href="#topo">↑ voltar ao topo</a></p>
+
+<a name="instalacao"></a>
+<img src="docs/assets/sections/02-instalacao.svg" alt="02 · Instalação" width="100%">
 
 **macOS e Linux**
 
@@ -25,6 +64,8 @@ curl -fsSL https://raw.githubusercontent.com/mathvll/teiachat/main/install.sh | 
 irm https://raw.githubusercontent.com/mathvll/teiachat/main/install.ps1 | iex
 ```
 
+O instalador detecta sistema e arquitetura, confere o SHA256 e, no macOS, libera o binário no Gatekeeper.
+
 **Download manual:** baixe o arquivo do seu sistema em
 [Releases](https://github.com/mathvll/teiachat/releases/latest) e confira com o `SHA256SUMS`.
 
@@ -35,25 +76,28 @@ irm https://raw.githubusercontent.com/mathvll/teiachat/main/install.ps1 | iex
 | Linux x64 / ARM64 | `teiachat-linux-x64.tar.gz` / `teiachat-linux-arm64.tar.gz` |
 | Windows x64 | `teiachat-windows-x64.zip` |
 
+> [!NOTE]
 > Homebrew (`brew install mathvll/tap/teiachat`) estará disponível em breve.
 
 <details>
-<summary>Opções do instalador</summary>
+<summary><b>Opções do instalador</b></summary>
+<br>
 
 | Variável / opção | Efeito |
 |---|---|
-| `TEIACHAT_VERSION=0.4.1` | instala uma versão específica (padrão: a mais recente) |
+| `TEIACHAT_VERSION=0.4.2` | instala uma versão específica (padrão: a mais recente) |
 | `TEIACHAT_INSTALL_DIR=~/bin` | muda a pasta de instalação (padrão: `~/.local/bin`; no Windows, `%LOCALAPPDATA%\teiachat\bin`) |
 | `--uninstall` / `-Uninstall` | remove o binário (seus dados ficam onde estão) |
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/mathvll/teiachat/main/install.sh | sh -s -- --uninstall
 ```
-
-O instalador detecta sistema e arquitetura, confere o SHA256 e, no macOS, libera o binário no Gatekeeper.
 </details>
 
-## 🚀 Uso rápido
+<p align="right"><a href="#topo">↑ voltar ao topo</a></p>
+
+<a name="uso"></a>
+<img src="docs/assets/sections/03-uso.svg" alt="03 · Uso rápido" width="100%">
 
 ```bash
 mkdir ~/teiachat && cd ~/teiachat   # o banco fica em ./data/ desta pasta
@@ -64,15 +108,14 @@ O painel mostra os endereços de acesso, um **QR code** para abrir no celular, q
 dispositivos), a atividade em tempo real e mensagens por minuto.
 
 | Tecla | Ação |
-|---|---|
-| `o` | abrir no navegador |
-| `c` | copiar a URL |
-| `b` | fazer backup do banco |
-| `l` | mostrar logs |
-| `q` | sair |
+|:---:|---|
+| <kbd>o</kbd> | abrir no navegador |
+| <kbd>c</kbd> | copiar a URL |
+| <kbd>b</kbd> | fazer backup do banco |
+| <kbd>l</kbd> | mostrar logs |
+| <kbd>q</kbd> | sair |
 
-As outras pessoas **não instalam nada**: basta abrir o endereço no navegador, seja no computador, no celular ou
-no tablet.
+As outras pessoas abrem o endereço no navegador, seja no computador, no celular ou no tablet:
 
 | Quem acessa | Endereço |
 |---|---|
@@ -80,30 +123,81 @@ no tablet.
 | Mesma tailnet, de qualquer rede | `http://<sua-maquina>.<tailnet>.ts.net:7777` (MagicDNS) |
 | Só você | `http://127.0.0.1:7777` |
 
+> [!IMPORTANT]
 > **macOS:** na primeira vez, aceite o aviso de "conexões de entrada". Sem isso, os aparelhos da rede não
 > conseguem conectar.
 
-## ✨ Recursos
+<p align="right"><a href="#topo">↑ voltar ao topo</a></p>
 
-- **Rápido.** Usa o servidor WebSocket e o SQLite nativos do Bun. Cada mensagem é gravada e entregue a todos em
-  cerca de 20 µs na mesma máquina.
-- **LAN + tailnet ao mesmo tempo.** Detecta o IP da Tailscale e o nome MagicDNS sozinho.
-- **Identidade pela Tailscale.** O servidor pergunta à Tailscale quem está conectando (`tailscale whois`), então
-  a tela de entrada já vem com nome, foto e dispositivo preenchidos, e ninguém se passa por outra pessoa.
-- **Uma pessoa, vários dispositivos.** Na tailnet, um login da Tailscale é um usuário só. As suas mensagens,
-  enviadas de qualquer aparelho, ficam do seu lado da conversa. Os outros veem você como uma pessoa só, com o
-  dispositivo indicado discretamente em cada mensagem.
-- **Conversa estilo mensageiro.** Você à direita e os outros à esquerda. Dá para responder, editar e apagar as
-  próprias mensagens. Tem indicador de "digitando…", lista de quem está online, histórico com rolagem infinita e
-  links clicáveis.
-- **Layout próprio para cada tamanho de tela** (celular, tablet e desktop), com menu de ações por toque no
-  celular.
-- **Modo escuro automático** que segue o sistema, com opção manual salva em cada dispositivo.
-- **Segurança.** Cada dispositivo tem um token próprio, guardado só como hash. O servidor confere quem é o dono
-  de cada mensagem, bloqueia conexões vindas de outros sites e limita mensagens por conexão.
-- **Tudo num arquivo só.** A interface web vai embutida no binário.
+<a name="recursos"></a>
+<img src="docs/assets/sections/04-recursos.svg" alt="04 · Recursos" width="100%">
 
-## 🧰 Comandos
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h4>⚡ Rápido</h4>
+      Usa o servidor WebSocket e o SQLite nativos do Bun. Cada mensagem é gravada e entregue a todos em cerca de
+      20 µs na mesma máquina.
+    </td>
+    <td width="50%" valign="top">
+      <h4>🌐 LAN + tailnet ao mesmo tempo</h4>
+      Detecta sozinho o IP da Tailscale e o nome MagicDNS. A mesma instância atende a Wi-Fi e a tailnet.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <h4>🔐 Identidade pela Tailscale</h4>
+      O servidor pergunta à Tailscale quem está conectando (<code>tailscale whois</code>). A tela de entrada já vem
+      com nome, foto e dispositivo preenchidos, e ninguém se passa por outra pessoa.
+    </td>
+    <td valign="top">
+      <h4>📱 Uma pessoa, vários dispositivos</h4>
+      Na tailnet, um login da Tailscale é um usuário só. Suas mensagens, de qualquer aparelho, ficam do seu lado
+      da conversa, com o dispositivo indicado discretamente em cada uma.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <h4>💬 Conversa estilo mensageiro</h4>
+      Responder, editar e apagar as próprias mensagens, "digitando…" em balão, segurar uma mensagem para copiar,
+      histórico com rolagem infinita e links clicáveis.
+    </td>
+    <td valign="top">
+      <h4>🟢 Presença e recado</h4>
+      Todo mundo aparece como online, ausente ou offline ("visto há 2 h"). No perfil, um recado opcional como
+      "🎧 focado · volto às 15h" fica embaixo do seu nome.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <h4>🖥️ Layout para cada tela</h4>
+      Celular, tablet e desktop têm layouts próprios, com menu de ações por toque no celular e modo escuro
+      automático que segue o sistema.
+    </td>
+    <td valign="top">
+      <h4>✨ Movimento natural</h4>
+      Mensagens que crescem no lugar, toasts e janelas animadas e carregamento com esqueleto. Tudo respeita a
+      opção "reduzir movimento" do sistema.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <h4>🛡️ Seguro por padrão</h4>
+      Cada dispositivo tem um token próprio, guardado só como hash. O servidor confere o dono de cada mensagem,
+      bloqueia conexões vindas de outros sites e limita mensagens por conexão.
+    </td>
+    <td valign="top">
+      <h4>📦 Tudo num arquivo só</h4>
+      A interface web vai embutida no binário. Os dados ficam num único arquivo SQLite, com backup e restauração
+      pelo próprio CLI.
+    </td>
+  </tr>
+</table>
+
+<p align="right"><a href="#topo">↑ voltar ao topo</a></p>
+
+<a name="comandos"></a>
+<img src="docs/assets/sections/05-comandos.svg" alt="05 · Comandos" width="100%">
 
 ```bash
 teiachat help              # lista de comandos
@@ -124,9 +218,10 @@ teiachat menu              # menu interativo
 | `teiachat service status` · `logs` · `uninstall` | estado, logs e remoção do serviço |
 | `teiachat --version` | versão instalada |
 
-Todos aceitam `--json` (saída para scripts), `--yes` (sem perguntas) e `--plain` (sem animação, bom para logs).
+> [!TIP]
+> Todos aceitam `--json` (saída para scripts), `--yes` (sem perguntas) e `--plain` (sem animação, bom para logs).
 
-### Opções do servidor
+#### Opções do servidor
 
 ```bash
 teiachat start --host tailnet      # só acessível pela tailnet (identidade automática para todos)
@@ -140,7 +235,10 @@ teiachat start --port 8080 --db ~/chat.db
 | `--port` | `TEIA_PORT` | `7777` | qualquer porta livre |
 | `--db` | `TEIA_DB` | `data/teiachat.db` | caminho do arquivo SQLite |
 
-## 🔐 Identidade: LAN × tailnet
+<p align="right"><a href="#topo">↑ voltar ao topo</a></p>
+
+<a name="identidade"></a>
+<img src="docs/assets/sections/06-identidade.svg" alt="06 · Identidade: LAN × tailnet" width="100%">
 
 | Acesso por | Quem você é | Tela de entrada |
 |---|---|---|
@@ -148,13 +246,19 @@ teiachat start --port 8080 --db ~/chat.db
 | IP da LAN ou localhost | um token por navegador | você digita o nome (o dispositivo é detectado pelo navegador) |
 
 Se você entrou primeiro pela LAN, essa identidade é unida à sua conta da Tailscale na primeira vez que o mesmo
-navegador acessar pela tailnet. Dica: compartilhe o endereço MagicDNS, assim todo mundo entra com identidade
-automática.
+navegador acessar pela tailnet.
 
-Para controlar quem acessa, use `--host tailnet` junto com as ACLs da Tailscale. Na LAN comum, qualquer pessoa
-que alcance a porta consegue entrar. Mais detalhes em [SECURITY.md](SECURITY.md).
+> [!TIP]
+> Compartilhe o endereço MagicDNS: assim todo mundo entra com identidade automática.
 
-## 🛠️ Desenvolvimento
+> [!WARNING]
+> Na LAN comum, qualquer pessoa que alcance a porta consegue entrar. Para controlar quem acessa, use
+> `--host tailnet` junto com as ACLs da Tailscale. Mais detalhes em [SECURITY.md](SECURITY.md).
+
+<p align="right"><a href="#topo">↑ voltar ao topo</a></p>
+
+<a name="desenvolvimento"></a>
+<img src="docs/assets/sections/07-desenvolvimento.svg" alt="07 · Desenvolvimento" width="100%">
 
 Requer [Bun](https://bun.sh) 1.2 ou mais novo.
 
@@ -177,10 +281,11 @@ No código-fonte, o CLI se chama `teia` e tem os mesmos comandos do `teiachat`, 
 
 **Publicar uma versão:** rode `teia release --bump patch`, faça o commit, depois
 `git tag vX.Y.Z && git push origin vX.Y.Z` (envie a tag sozinha). O GitHub Actions compila e publica a release.
-Detalhes em [DISTRIBUTING.md](DISTRIBUTING.md).
+Detalhes em [DISTRIBUTING.md](DISTRIBUTING.md). Para contribuir, veja [CONTRIBUTING.md](CONTRIBUTING.md).
 
 <details>
-<summary>Estrutura de pastas</summary>
+<summary><b>Estrutura de pastas</b></summary>
+<br>
 
 ```
 teiachat/
@@ -192,8 +297,9 @@ teiachat/
 │   └── cli/           CLI: start (painel), check, doctor, db, service, setup, release
 ├── public/            interface web (JS sem build + CSS por dispositivo)
 ├── test/              testes (bun test)
-├── scripts/           setup.sh (primeira instalação) · packaging.ts · set-owner.ts
+├── scripts/           setup.sh · packaging.ts · set-owner.ts · readme-art.ts (banners do README)
 ├── packaging/         fórmula Homebrew · manifesto Scoop
+├── docs/assets/       banners e GIFs do README
 ├── install.sh         instalador macOS/Linux (install.ps1 para Windows)
 ├── data/              banco + backups (fora do git)
 └── releases/          binários gerados (fora do git)
@@ -201,7 +307,8 @@ teiachat/
 </details>
 
 <details>
-<summary>Protocolo WebSocket</summary>
+<summary><b>Protocolo WebSocket</b></summary>
+<br>
 
 JSON em `ws://host:porta/ws`. O servidor envia `intro` primeiro, e o cliente responde com `hello`.
 
@@ -223,10 +330,23 @@ JSON em `ws://host:porta/ws`. O servidor envia `intro` primeiro, e o cliente res
 | `history` · `user` · `device` · `presence` · `typing` · `resync` · `pong` · `error` | |
 </details>
 
-## 📄 Licença e histórico
+<details>
+<summary><b>Arte do README</b></summary>
+<br>
+
+Os banners de seção em `docs/assets/sections/` são gerados por `bun scripts/readme-art.ts` (edite a lista
+`SECTIONS` e rode de novo). O banner do topo (`banner-dark.svg` / `banner-light.svg`) é estático, com o texto
+convertido em curvas (fonte Inter, licença OFL), e o GitHub escolhe a versão pelo tema de quem lê. Os GIFs foram
+gravados com o servidor real, um banco de demonstração e endereços de exemplo.
+</details>
+
+<p align="right"><a href="#topo">↑ voltar ao topo</a></p>
+
+<a name="licenca"></a>
+<img src="docs/assets/sections/08-licenca.svg" alt="08 · Licença" width="100%">
 
 [Sustainable Use License 1.0](LICENSE) © Matheus ([@mathvll](https://github.com/mathvll)) · mudanças de cada
-versão no [CHANGELOG](CHANGELOG.md)
+versão no [CHANGELOG](CHANGELOG.md) · falhas de segurança: veja [SECURITY.md](SECURITY.md)
 
 Em resumo: você pode **usar, clonar e modificar** o teiachat para uso pessoal, sem fins comerciais ou dentro da
 sua empresa (por exemplo, para o seu time conversar), e **compartilhar de graça** sem fins comerciais. **Não pode
@@ -234,3 +354,5 @@ vender** o teiachat nem oferecê-lo comercialmente a terceiros (como serviço pa
 mantenha os avisos de licença e de copyright. O texto da licença vale sobre este resumo.
 
 Até a versão 0.4.2 o projeto era MIT; as cópias dessas versões continuam sob MIT.
+
+<p align="center"><sub>Feito com 🕸 para conversas que não precisam sair de casa.</sub></p>
