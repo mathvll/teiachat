@@ -157,6 +157,39 @@ test("tailnet: one Tailscale login = one user across devices", async () => {
   for (const c of [mac, phone, other]) c.ws.close();
 });
 
+test("a second browser (or the https:// address) on the same Tailscale machine reuses its device", async () => {
+  const id = ts("reuso@x.com", "mac-reuso", "macOS");
+  const first = await client({ name: "Reuso", device: "Meu notebook" }, id);
+  first.send({ t: "profile", device: "Notebook do trabalho" });
+  await first.next("device");
+
+  // no token (another browser, or the same browser on another address) → same device, its own token
+  const second = await client({}, id);
+  expect(second.me.id).toBe(first.me.id);
+  expect(second.device.id).toBe(first.device.id);
+  expect(second.device.label).toBe("Notebook do trabalho");
+  expect(second.token).not.toBe(first.token);
+
+  // both tokens keep working
+  for (const t of [first.token, second.token]) {
+    const again = await client({ token: t }, id);
+    expect(again.device.id).toBe(first.device.id);
+    again.ws.close();
+  }
+
+  // another machine of the same login is still another device
+  const phone = await client({}, ts("reuso@x.com", "iphone-reuso", "iOS"));
+  expect(phone.me.id).toBe(first.me.id);
+  expect(phone.device.id).not.toBe(first.device.id);
+
+  // a tagged machine has no login, so nothing is reused
+  const tagged = { ...ts("x@x.com", "servidor", "linux"), login: null };
+  const t1 = await client({ name: "a" }, tagged);
+  const t2 = await client({ name: "b" }, tagged);
+  expect(t2.device.id).not.toBe(t1.device.id);
+  for (const c of [first, second, phone, t1, t2]) c.ws.close();
+});
+
 test("a local (LAN) identity is merged into the Tailscale account when seen on the tailnet", async () => {
   const owner = await client({ name: "Dono" }, ts("dono@x.com", "notebook", "linux"));
   const lan = await client({ name: "Dono no LAN" }); // same person, came in via 192.168…

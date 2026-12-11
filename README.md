@@ -262,9 +262,9 @@ MagicDNS da máquina (Let's Encrypt, válido em qualquer navegador), em `https:/
 > `<sua-maquina>.<tailnet>.ts.net` passa a ser público. Isso não dá acesso a nada: só quem está na sua tailnet
 > alcança a máquina.
 
-Ao trocar do endereço HTTP para o HTTPS, o navegador trata os dois como sites diferentes. Na tailnet seu perfil
-continua (ele vem do login da Tailscale), mas cada navegador aparece uma vez como um novo dispositivo e o tema
-escolhido volta ao padrão.
+Ao trocar do endereço HTTP para o HTTPS, o navegador trata os dois como sites diferentes. Na tailnet isso não muda
+quem você é: o perfil vem do login da Tailscale e o dispositivo vem da máquina, então o mesmo aparelho continua
+sendo o mesmo dispositivo. Só o tema escolhido volta ao padrão uma vez.
 
 <p align="right"><a href="#topo">↑ voltar ao topo</a></p>
 

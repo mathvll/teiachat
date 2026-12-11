@@ -15,6 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   tests the HTTPS route.
 
 ### Changed
+- On the tailnet, a second browser on the same machine (or the same browser on the HTTPS address) reuses that
+  machine's device instead of showing up as a new one. Tailscale tells the server which machine is connecting, so
+  the browser can't fake it. Schema v4: a device can have several tokens (migrated automatically; an older
+  teiachat still opens the database).
 - Plain HTTP requests for the MagicDNS name redirect to HTTPS when it is on. LAN and IP access stay on HTTP.
 - The dashboard and the startup banner list the HTTPS address first, and the QR code points to it.
 

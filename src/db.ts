@@ -39,7 +39,7 @@ export type JoinInput = {
 export type JoinResult = { user: User; device: Device; token: string; merged: string | null };
 
 const COLORS = ["#ef4444", "#f97316", "#d97706", "#65a30d", "#059669", "#0891b2", "#2563eb", "#7c3aed", "#c026d3", "#db2777"];
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 const sha256 = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex");
 const rid = (bytes: number) => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString("base64url");
@@ -53,6 +53,24 @@ function migrate(db: Database) {
     // v2 → v3: the user's "recado" (free-text note shown in the people list).
     db.transaction(() => {
       db.exec(`ALTER TABLE users ADD COLUMN note TEXT; PRAGMA user_version = 3;`);
+    })();
+  }
+  if (version < 4) {
+    // v3 → v4: a device can have several tokens (one per browser on the same machine, or per site: the
+    // http:// and https:// addresses keep separate storage). devices.token_hash stays as the first token,
+    // so an older teiachat still recognizes it.
+    db.transaction(() => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS device_tokens (
+          token_hash TEXT PRIMARY KEY,
+          device_id  TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+          created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS device_tokens_device ON device_tokens(device_id);
+        INSERT OR IGNORE INTO device_tokens (token_hash, device_id, created_at) SELECT token_hash, id, created_at FROM devices;
+        CREATE INDEX IF NOT EXISTS devices_node ON devices(user_id, ts_node);
+        PRAGMA user_version = 4;
+      `);
     })();
   }
 }
@@ -151,7 +169,14 @@ export function openDb(path: string) {
       `SELECT ${USER_COLS}, (SELECT max(last_seen) FROM devices d WHERE d.user_id = users.id) AS lastSeen FROM users`,
     ),
 
-    devByToken: db.query<Device & { tsNode: string | null }, [string]>(`SELECT ${DEV_COLS}, ts_node AS tsNode FROM devices WHERE token_hash = ?`),
+    devByToken: db.query<Device & { tsNode: string | null }, [string]>(
+      `SELECT ${DEV_COLS}, ts_node AS tsNode FROM devices WHERE id = (SELECT device_id FROM device_tokens WHERE token_hash = ?)`,
+    ),
+    /** This user's device on this Tailscale machine (the most recently used, if there are several). */
+    devByNode: db.query<Device, [string, string]>(
+      `SELECT ${DEV_COLS} FROM devices WHERE user_id = ? AND ts_node = ? ORDER BY last_seen DESC LIMIT 1`,
+    ),
+    insertToken: db.query(`INSERT INTO device_tokens (token_hash, device_id, created_at) VALUES (?, ?, ?)`),
     devById: db.query<Device, [string]>(`SELECT ${DEV_COLS} FROM devices WHERE id = ?`),
     insertDev: db.query(
       `INSERT INTO devices (id, user_id, token_hash, label, os, ts_node, last_ip, last_seen, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -211,8 +236,18 @@ export function openDb(path: string) {
   function createDevice(userId: string, label: string, os: string, node: string | null, ip: string | null) {
     const token = rid(24);
     const d: Device = { id: rid(6), userId, label, os };
-    q.insertDev.run(d.id, userId, sha256(token), label, os, node, ip, Date.now(), Date.now());
+    const hash = sha256(token);
+    q.insertDev.run(d.id, userId, hash, label, os, node, ip, Date.now(), Date.now());
+    q.insertToken.run(hash, d.id, Date.now());
     return { device: d, token };
+  }
+
+  /** A new browser on a machine this user already uses: same device, one more token. */
+  function addToken(device: Device, ip: string | null) {
+    const token = rid(24);
+    q.insertToken.run(sha256(token), device.id, Date.now());
+    q.touchDev.run(ip, Date.now(), device.id);
+    return token;
   }
 
   return {
@@ -221,7 +256,8 @@ export function openDb(path: string) {
     /**
      * Resolve who is connecting.
      * - valid token → that device (and its user); a tailnet login links/merges the user.
-     * - no token + tailnet login → existing user for that login (new device) or a new user.
+     * - no token + tailnet login → existing user for that login; their device on that machine if they have one
+     *   (one more token for it), otherwise a new device. No user yet → a new user.
      * - no token, no tailnet → brand-new user + device.
      */
     join: db.transaction((o: JoinInput): JoinResult => {
@@ -261,6 +297,11 @@ export function openDb(path: string) {
       }
 
       let user = login ? q.userByLogin.get(login) : null;
+      // Tailscale says which machine this is (the browser can't fake it), so a second browser or the https://
+      // address on the same machine reuses that device instead of becoming a new one.
+      const node = o.tailnet?.node;
+      const same = user && node ? q.devByNode.get(user.id, node) : null;
+      if (user && same) return { user: publicUser(user), device: publicDev(same), token: addToken(same, ip), merged };
       if (!user) user = createUser(o.name || o.tailnet?.displayName || "anon", o.avatar !== undefined ? o.avatar : (o.tailnet?.picture ?? null), login);
       const { device, token } = createDevice(
         user.id,
