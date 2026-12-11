@@ -3,7 +3,7 @@
   "version": "0.4.2",
   "private": true,
   "description": "Real-time chat for your local network and Tailscale tailnet. WebSocket + SQLite, one binary, zero config.",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "author": "Matheus (@mathvll)",
   "type": "module",
   "module": "src/main.ts",

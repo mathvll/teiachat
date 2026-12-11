@@ -5,7 +5,7 @@ Um binário, um arquivo SQLite, nada de nuvem e nada para configurar.
 
 <p>
   <a href="https://github.com/mathvll/teiachat/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/mathvll/teiachat"></a>
-  <a href="LICENSE"><img alt="licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-blue"></a>
+  <a href="LICENSE"><img alt="licença Sustainable Use" src="https://img.shields.io/badge/licen%C3%A7a-Sustainable%20Use-blue"></a>
   <img alt="plataformas" src="https://img.shields.io/badge/macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-informational">
 </p>
 
@@ -225,5 +225,12 @@ JSON em `ws://host:porta/ws`. O servidor envia `intro` primeiro, e o cliente res
 
 ## 📄 Licença e histórico
 
-[MIT](LICENSE) © Matheus ([@mathvll](https://github.com/mathvll)) · mudanças de cada versão no
-[CHANGELOG](CHANGELOG.md)
+[Sustainable Use License 1.0](LICENSE) © Matheus ([@mathvll](https://github.com/mathvll)) · mudanças de cada
+versão no [CHANGELOG](CHANGELOG.md)
+
+Em resumo: você pode **usar, clonar e modificar** o teiachat para uso pessoal, sem fins comerciais ou dentro da
+sua empresa (por exemplo, para o seu time conversar), e **compartilhar de graça** sem fins comerciais. **Não pode
+vender** o teiachat nem oferecê-lo comercialmente a terceiros (como serviço pago, por exemplo). Ao redistribuir,
+mantenha os avisos de licença e de copyright. O texto da licença vale sobre este resumo.
+
+Até a versão 0.4.2 o projeto era MIT; as cópias dessas versões continuam sob MIT.

@@ -22,6 +22,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   messages, processing a photo. Requests now carry a `ref` that the server answers with `ok`/`error`.
 
 ### Changed
+- **License: MIT → Sustainable Use License 1.0.** Personal, non-commercial and internal company use, changes and
+  free non-commercial sharing stay allowed; selling teiachat or offering it commercially is not. Versions up to
+  0.4.2 remain MIT.
 - Profile dialog redesigned: ✕ to close (also Esc and tapping outside), "Salvar" only enabled when something
   changed, ✓ feedback before closing. On phones it opens as a bottom sheet.
 

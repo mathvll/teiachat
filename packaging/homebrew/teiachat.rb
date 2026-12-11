@@ -6,7 +6,7 @@ class Teiachat < Formula
   desc "Real-time chat for your LAN and Tailscale tailnet (WebSocket + SQLite, one binary)"
   homepage "https://github.com/mathvll/teiachat"
   version "__VERSION__"
-  license "MIT"
+  license :cannot_represent # Sustainable Use License 1.0 (source-available, not OSI)
 
   on_macos do
     on_arm do
