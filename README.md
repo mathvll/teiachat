@@ -120,7 +120,8 @@ As outras pessoas abrem o endereço no navegador, seja no computador, no celular
 | Quem acessa | Endereço |
 |---|---|
 | Mesma Wi-Fi | `http://<ip-da-rede>:7777` (ex.: `http://192.168.0.12:7777`) |
-| Mesma tailnet, de qualquer rede | `http://<sua-maquina>.<tailnet>.ts.net:7777` (MagicDNS) |
+| Mesma tailnet, de qualquer rede | `https://<sua-maquina>.<tailnet>.ts.net:7443` (HTTPS com o certificado da Tailscale) |
+| Mesma tailnet, sem HTTPS | `http://<sua-maquina>.<tailnet>.ts.net:7777` (redireciona para o HTTPS quando ele está ligado) |
 | Só você | `http://127.0.0.1:7777` |
 
 > [!IMPORTANT]
@@ -227,6 +228,7 @@ teiachat menu              # menu interativo
 teiachat start --host tailnet      # só acessível pela tailnet (identidade automática para todos)
 teiachat start --host local        # só esta máquina
 teiachat start --port 8080 --db ~/chat.db
+teiachat start --https off         # sem HTTPS, só HTTP
 ```
 
 | Opção | Variável | Padrão | Valores |
@@ -234,6 +236,35 @@ teiachat start --port 8080 --db ~/chat.db
 | `--host` | `TEIA_HOST` | `all` | `all` (LAN + tailnet), `tailnet`, `local` ou um IP |
 | `--port` | `TEIA_PORT` | `7777` | qualquer porta livre |
 | `--db` | `TEIA_DB` | `data/teiachat.db` | caminho do arquivo SQLite |
+| `--https` | `TEIA_HTTPS` | `auto` | `auto` (liga quando a tailnet permite), `on` (obrigatório) ou `off` |
+| `--https-port` | `TEIA_HTTPS_PORT` | `7443` | porta do HTTPS |
+
+#### HTTPS na tailnet
+
+Com HTTPS, o navegador libera recursos que exigem conexão segura (copiar com a API moderna e, nas próximas
+versões, notificações). O próprio teiachat serve o HTTPS com o certificado que a Tailscale emite para o nome
+MagicDNS da máquina (Let's Encrypt, válido em qualquer navegador), em `https://<sua-maquina>.<tailnet>.ts.net:7443`.
+
+- **Ative uma vez por tailnet:** no [painel de DNS da Tailscale](https://login.tailscale.com/admin/dns), ligue
+  **MagicDNS** e **HTTPS Certificates**. No modo `auto`, sem isso o teiachat continua só em HTTP e o
+  `teiachat doctor` mostra o que falta.
+- **Identidade preservada:** o teiachat não usa o `tailscale serve`, que esconderia o IP de quem conecta. Ele
+  continua vendo o IP da tailnet de cada pessoa e perguntando à Tailscale quem ela é.
+- **Só na tailnet:** o HTTPS escuta apenas nos IPs da Tailscale. Na Wi-Fi, o acesso continua em HTTP pela porta 7777.
+  O endereço HTTP com o nome MagicDNS redireciona para o HTTPS.
+- **Renovação automática:** o certificado vale cerca de 90 dias. A Tailscale renova antes de vencer, e o teiachat
+  troca o certificado sem reiniciar; quem está no HTTPS reconecta sozinho em um ou dois segundos.
+- **A chave privada não vai para o disco:** o teiachat pede o certificado à Tailscale e o mantém só na memória.
+- **No Linux,** pedir o certificado exige root ou permissão de operador: `sudo tailscale set --operator=$USER`.
+
+> [!NOTE]
+> Todo certificado do Let's Encrypt fica registrado em logs públicos (Certificate Transparency), então o nome
+> `<sua-maquina>.<tailnet>.ts.net` passa a ser público. Isso não dá acesso a nada: só quem está na sua tailnet
+> alcança a máquina.
+
+Ao trocar do endereço HTTP para o HTTPS, o navegador trata os dois como sites diferentes. Na tailnet seu perfil
+continua (ele vem do login da Tailscale), mas cada navegador aparece uma vez como um novo dispositivo e o tema
+escolhido volta ao padrão.
 
 <p align="right"><a href="#topo">↑ voltar ao topo</a></p>
 
@@ -242,7 +273,7 @@ teiachat start --port 8080 --db ~/chat.db
 
 | Acesso por | Quem você é | Tela de entrada |
 |---|---|---|
-| IP da tailnet ou MagicDNS | seu login da Tailscale | já preenchida; um segundo aparelho do mesmo login entra direto |
+| IP da tailnet, MagicDNS ou HTTPS | seu login da Tailscale | já preenchida; um segundo aparelho do mesmo login entra direto |
 | IP da LAN ou localhost | um token por navegador | você digita o nome (o dispositivo é detectado pelo navegador) |
 
 Se você entrou primeiro pela LAN, essa identidade é unida à sua conta da Tailscale na primeira vez que o mesmo

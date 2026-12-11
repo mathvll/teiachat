@@ -6,7 +6,7 @@ import type { createServer, ServerEvent } from "../server";
 import { pc } from "./ui";
 import { CLI } from "../runtime";
 
-export type Endpoint = { kind: "magicdns" | "tailnet" | "lan" | "local" | "custom"; url: string; iface: string };
+export type Endpoint = { kind: "https" | "magicdns" | "tailnet" | "lan" | "local" | "custom"; url: string; iface: string };
 
 export type DashboardOptions = {
   version: string;
@@ -16,6 +16,8 @@ export type DashboardOptions = {
   subscribe: (fn: (e: ServerEvent) => void) => () => void;
   dbSize: () => number;
   awake: boolean;
+  /** Short notices under the addresses (e.g. why HTTPS is off). Read on every frame, so it may grow. */
+  notes?: string[];
   /** Injectable I/O for tests. */
   io?: { write: (s: string) => void; size: () => { cols: number; rows: number } };
 };
@@ -173,10 +175,11 @@ export function dashboard(o: DashboardOptions): Promise<void> {
     activity.slice(-n).map((a) => [[`${hhmm(a.at)}  `, pc.dim], ...a.segs]);
 
   const endpointRows = (compact: boolean): Seg[][] => {
-    const label: Record<Endpoint["kind"], string> = { magicdns: "tailnet", tailnet: "tailnet", lan: "LAN", local: "local", custom: "url" };
+    const label: Record<Endpoint["kind"], string> = { https: "https", magicdns: "tailnet", tailnet: "tailnet", lan: "LAN", local: "local", custom: "url" };
     const list = compact ? o.endpoints.slice(0, 2) : o.endpoints;
     const rows: Seg[][] = list.map((e, i) => [[label[e.kind].padEnd(8), pc.dim], [e.url, i === 0 ? pc.cyan : undefined], [i === 0 ? " ★" : "", pc.yellow]]);
     if (compact && o.endpoints.length > 2) rows.push([[`+${o.endpoints.length - 2} endereço(s) · janela mais larga mostra todos e o QR`, pc.dim]]);
+    if (!compact) for (const n of (o.notes ?? []).slice(-2)) rows.push([[n, pc.dim]]);
     return rows;
   };
 

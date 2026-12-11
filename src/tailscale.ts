@@ -103,14 +103,18 @@ export type TailscaleStatus = {
   running: boolean;
   version: string | null;
   ip: string | null;
+  /** Every Tailscale address of this machine (IPv4 and IPv6). */
+  ips: string[];
   dns: string | null;
   host: string | null;
   login: string | null;
+  /** Names Tailscale can issue a TLS certificate for. Empty = HTTPS certificates are off for this tailnet. */
+  certDomains: string[];
 };
 
 /** Local Tailscale state for setup/doctor/dashboard. Never throws. */
 export async function tailscaleStatus(): Promise<TailscaleStatus> {
-  const s: TailscaleStatus = { installed: false, running: false, version: null, ip: null, dns: null, host: null, login: null };
+  const s: TailscaleStatus = { installed: false, running: false, version: null, ip: null, ips: [], dns: null, host: null, login: null, certDomains: [] };
   const out = await run(["status", "--json", "--peers=false"], 2500);
   s.installed = bin != null;
   if (!out) return s;
@@ -118,11 +122,48 @@ export async function tailscaleStatus(): Promise<TailscaleStatus> {
     const j = JSON.parse(out);
     s.version = String(j.Version ?? "").split("-")[0] || null;
     s.running = j.BackendState === "Running";
-    s.ip = j.Self?.TailscaleIPs?.find((x: string) => x.includes(".")) ?? null;
+    s.ips = Array.isArray(j.Self?.TailscaleIPs) ? j.Self.TailscaleIPs.map(String) : [];
+    s.ip = s.ips.find((x) => x.includes(".")) ?? null;
+    s.certDomains = Array.isArray(j.CertDomains) ? j.CertDomains.map((d: unknown) => String(d).replace(/\.$/, "")) : [];
     s.dns = String(j.Self?.DNSName ?? "").replace(/\.$/, "") || null;
     s.host = s.dns?.split(".")[0] ?? null;
     const uid = j.Self?.UserID;
     s.login = (uid != null && j.User?.[uid]?.LoginName) || null;
   } catch {}
   return s;
+}
+
+// ---------- HTTPS certificates ----------
+
+export type CertPair = { cert: string; key: string };
+
+/** Splits `tailscale cert --cert-file - --key-file -` output into the chain and the private key. */
+export function splitPem(out: string): CertPair | null {
+  const blocks = out.match(/-----BEGIN ([A-Z ]+)-----[\s\S]+?-----END \1-----/g) ?? [];
+  const key = blocks.find((b) => /PRIVATE KEY-----/.test(b.split("\n")[0]!));
+  const certs = blocks.filter((b) => b.startsWith("-----BEGIN CERTIFICATE-----"));
+  return key && certs.length ? { cert: certs.join("\n") + "\n", key: key + "\n" } : null;
+}
+
+/**
+ * Asks the local Tailscale for a Let's Encrypt certificate for this machine's MagicDNS name.
+ * Tailscale caches and renews it; the private key only ever lives in this process's memory.
+ * The first issuance can take a while (ACME), later calls answer from the cache.
+ */
+export async function tailscaleCert(domain: string, minValidity = "168h"): Promise<CertPair | { error: string }> {
+  if (bin === undefined) await run(["version"], 1500);
+  if (!bin) return { error: "tailscale não encontrada" };
+  try {
+    const p = Bun.spawn([bin, "cert", "--cert-file", "-", "--key-file", "-", "--min-validity", minValidity, domain], { stdout: "pipe", stderr: "pipe" });
+    const timer = setTimeout(() => p.kill(), 120_000);
+    const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
+    clearTimeout(timer);
+    const code = await p.exited;
+    const pair = code === 0 ? splitPem(out) : null;
+    if (pair) return pair;
+    const why = err.trim().split("\n").pop() || `saiu com código ${code}`;
+    return { error: why };
+  } catch (e: any) {
+    return { error: String(e?.message ?? e) };
+  }
 }

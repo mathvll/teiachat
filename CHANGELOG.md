@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- **HTTPS on the tailnet** with the machine's Tailscale certificate (Let's Encrypt), served by teiachat itself on
+  `https://<machine>.<tailnet>.ts.net:7443`, so identity still comes from `tailscale whois`. On by default when
+  the tailnet has HTTPS certificates enabled (`--https auto|on|off`, `--https-port`, `TEIA_HTTPS`,
+  `TEIA_HTTPS_PORT`). The certificate is renewed automatically without restarting, and the private key stays in
+  memory. Browsers treat the page as a secure context.
+- `teiachat doctor` shows whether HTTPS can run and until when the certificate is valid; `teiachat check` also
+  tests the HTTPS route.
+
+### Changed
+- Plain HTTP requests for the MagicDNS name redirect to HTTPS when it is on. LAN and IP access stay on HTTP.
+- The dashboard and the startup banner list the HTTPS address first, and the QR code points to it.
+
 ## [0.5.0] — 2026-12-11
 
 ### Added

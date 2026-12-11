@@ -2,6 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { IS_COMPILED } from "../runtime";
+import { HTTPS_PORT, httpsMode, type HttpsMode } from "../https";
 
 /** Repo root when running from source; current directory when running the compiled binary. */
 export function projectRoot(): string {
@@ -14,9 +15,12 @@ export type Config = {
   host: "all" | "tailnet" | "local" | string;
   port: number;
   db: string;
+  /** HTTPS with the Tailscale certificate: auto (when the tailnet allows it), on (required) or off. */
+  https: HttpsMode;
+  httpsPort: number;
 };
 
-const DEFAULTS: Config = { host: "all", port: 7777, db: "data/teiachat.db" };
+const DEFAULTS: Config = { host: "all", port: 7777, db: "data/teiachat.db", https: "auto", httpsPort: HTTPS_PORT };
 
 export const configPath = () => join(projectRoot(), "data", "config.json");
 
@@ -27,6 +31,8 @@ export function loadConfig(): Config {
     host: (Bun.env.TEIA_HOST as Config["host"]) ?? file.host ?? DEFAULTS.host,
     port: Number(Bun.env.TEIA_PORT ?? file.port ?? DEFAULTS.port),
     db: Bun.env.TEIA_DB ?? file.db ?? DEFAULTS.db,
+    https: httpsMode(Bun.env.TEIA_HTTPS ?? file.https) ?? DEFAULTS.https,
+    httpsPort: Number(Bun.env.TEIA_HTTPS_PORT ?? file.httpsPort ?? DEFAULTS.httpsPort),
   };
 }
 

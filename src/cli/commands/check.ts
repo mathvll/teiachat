@@ -1,6 +1,7 @@
 // teia check — is the server reachable on every route, how fast, and which identity does it see?
 import { listAddrs } from "../../net";
 import { whois, selfDnsName } from "../../tailscale";
+import { httpsUrl } from "../../https";
 import { loadConfig } from "../config";
 import { type Flags, opt, parallel, pc, printJson, table, sym, fmtMs } from "../ui";
 import { CLI } from "../../runtime";
@@ -55,20 +56,22 @@ export async function probe(label: string, url: string): Promise<Probe> {
   }
 }
 
-export async function targets(argv: string[], port = loadConfig().port) {
+export async function targets(argv: string[], port = loadConfig().port, httpsPort: number | null = loadConfig().https === "off" ? null : loadConfig().httpsPort) {
   const urls = argv.filter((a) => a.startsWith("http"));
   if (urls.length) return urls.map((u) => ({ label: "custom", url: u.replace(/\/$/, "") }));
   const list: { label: string; url: string }[] = listAddrs().map((a) => ({ label: a.kind, url: `http://${a.address}:${port}` }));
   const dns = await selfDnsName();
   if (dns) list.push({ label: "magicdns", url: `http://${dns}:${port}` });
+  if (dns && httpsPort) list.push({ label: "https", url: httpsUrl(dns, httpsPort) });
   return list;
 }
 
 const ident = (i: Probe["identity"]) => (i ? [i.login ?? "(nó com tag)", i.host, i.os].filter(Boolean).join(" · ") : "—");
 
 export async function check(f: Flags): Promise<number> {
-  const port = Number(opt(f.raw, "port") ?? loadConfig().port);
-  const list = await targets(f.rest, port);
+  const cfg = loadConfig();
+  const port = Number(opt(f.raw, "port") ?? cfg.port);
+  const list = await targets(f.rest, port, cfg.https === "off" ? null : Number(opt(f.raw, "https-port") ?? cfg.httpsPort));
   const self = listAddrs().find((a) => a.kind === "tailnet");
 
   if (f.json) {
@@ -92,6 +95,9 @@ export async function check(f: Flags): Promise<number> {
       title: t.label,
       run: async () => {
         const p = await probe(t.label, t.url);
+        // HTTPS on "auto" is optional: off means "not available here", not a broken route.
+        if (!p.ok && t.label === "https" && loadConfig().https !== "on")
+          return { status: "warn" as const, detail: `${t.url} · ${p.error} · rode ${CLI} doctor para ver por quê` };
         results.push(p);
         if (!p.ok) throw new Error(`${t.url} · ${p.error}`);
         return `${t.url} · http ${fmtMs(p.httpMs!)} · ws ${fmtMs(p.wsMs!)}`;

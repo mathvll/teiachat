@@ -19,7 +19,7 @@ async function run(): Promise<number> {
   if (first && !first.startsWith("-")) return cli(argv);
   if (argv.includes("--help") || argv.includes("-h")) {
     help();
-    console.log(`  ${pc.dim("sem comando: sobe o servidor  ·  --port <n>  --host all|tailnet|local|<ip>  --db <arquivo>")}\n`);
+    console.log(`  ${pc.dim("sem comando: sobe o servidor  ·  --port <n>  --host all|tailnet|local|<ip>  --https auto|on|off  --db <arquivo>")}\n`);
     return 0;
   }
   if (commands.start) return commands.start.run(argv);

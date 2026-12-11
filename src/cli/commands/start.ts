@@ -3,6 +3,7 @@ import { statSync } from "node:fs";
 import { createServer, type ServerEvent } from "../../server";
 import { listAddrs, type Addr } from "../../net";
 import { selfDnsName } from "../../tailscale";
+import { httpsMode, httpsUrl, keepRenewed, setupHttps } from "../../https";
 import { VERSION } from "../../version";
 import { loadConfig, dbPath as configDbPath } from "../config";
 import { type Flags, interactive, opt, pc } from "../ui";
@@ -23,8 +24,8 @@ export function resolveHost(mode: string, addrs: Addr[] = listAddrs()): HostReso
   return { hostname: mode };
 }
 
-/** Reachable URLs for a bind address, best first: MagicDNS, tailnet IP, LAN, local. */
-export function endpoints(hostname: string, port: number, addrs: Addr[], dns: string | null): Endpoint[] {
+/** Reachable URLs for a bind address, best first: HTTPS, MagicDNS, tailnet IP, LAN, local. */
+export function endpoints(hostname: string, port: number, addrs: Addr[], dns: string | null, https: { domain: string; port: number } | null = null): Endpoint[] {
   const shown = hostname === "0.0.0.0" ? addrs : addrs.filter((a) => a.address === hostname);
   const rank = { tailnet: 1, lan: 2, loopback: 3 } as const;
   const list: Endpoint[] = shown
@@ -33,6 +34,7 @@ export function endpoints(hostname: string, port: number, addrs: Addr[], dns: st
     .map((a) => ({ kind: a.kind === "loopback" ? "local" : a.kind, url: `http://${a.address}:${port}`, iface: a.iface }));
   if (dns && shown.some((a) => a.kind === "tailnet")) list.unshift({ kind: "magicdns", url: `http://${dns}:${port}`, iface: "MagicDNS" });
   if (!list.length) list.push({ kind: "custom", url: `http://${hostname}:${port}`, iface: "" });
+  if (https) list.unshift({ kind: "https", url: httpsUrl(https.domain, https.port), iface: "certificado da Tailscale" });
   return list;
 }
 
@@ -76,16 +78,57 @@ export async function start(f: Flags): Promise<number> {
     return 1;
   }
 
+  const mode = httpsMode(opt(f.raw, "https") ?? cfg.https);
+  if (!mode) {
+    console.error(`${pc.red("✗")} --https aceita auto, on ou off`);
+    return 1;
+  }
+  const httpsPort = Number(opt(f.raw, "https-port") ?? cfg.httpsPort);
+  // The very first certificate can take up to a minute (Let's Encrypt); later starts answer from Tailscale's cache.
+  const slow = f.json ? null : setTimeout(() => console.log(pc.dim("  obtendo o certificado HTTPS da Tailscale (a primeira vez pode levar até 1 min)…")), 1500);
+  const secure = await setupHttps(mode, host.hostname, httpsPort);
+  if (slow) clearTimeout(slow);
+  if (!secure.ok && secure.fatal) {
+    console.error(`${pc.red("✗")} HTTPS: ${secure.reason}`);
+    return 1;
+  }
+
   const live = interactive(f);
   const listeners = new Set<(e: ServerEvent) => void>();
   let app: ReturnType<typeof createServer>;
   try {
-    app = createServer({ port, hostname: host.hostname, dbPath: db, onEvent: (e) => { for (const l of listeners) l(e); } });
+    app = createServer({
+      port, hostname: host.hostname, dbPath: db, tls: secure.ok ? secure.tls : undefined,
+      onEvent: (e) => { for (const l of listeners) l(e); },
+    });
   } catch (e: any) {
     const msg = String(e?.message ?? e);
     console.error(`${pc.red("✗")} não consegui subir na porta ${port}: ${/in use|EADDRINUSE/i.test(msg) ? `porta em uso — o teiachat já está rodando? (${CLI} stop para parar · ${CLI} check para ver)` : msg}`);
     return 1;
   }
+  const tlsBindError = app.httpsError();
+  if (tlsBindError && mode === "on") {
+    app.stop();
+    console.error(`${pc.red("✗")} HTTPS: não consegui abrir a porta ${httpsPort}: ${/in use|EADDRINUSE/i.test(tlsBindError) ? "porta em uso" : tlsBindError}`);
+    return 1;
+  }
+  const secureAt = secure.ok && app.httpsPort() ? { domain: secure.tls.domain, port: app.httpsPort()! } : null;
+  /** Why HTTPS isn't on, when it's worth telling (not when it was switched off on purpose). */
+  const httpsNote = secureAt || mode === "off" ? null
+    : tlsBindError ? `HTTPS não subiu na porta ${httpsPort}: ${/in use|EADDRINUSE/i.test(tlsBindError) ? "porta em uso" : tlsBindError}`
+    : !secure.ok ? `HTTPS: ${secure.reason}` : null;
+  const notes: string[] = httpsNote ? [httpsNote] : [];
+  const stopRenew = secureAt && secure.ok
+    ? keepRenewed(secureAt.domain, secure.tls, (next) => {
+        try {
+          app.setTls(next);
+          notes.push(`${clock(Date.now())}  certificado HTTPS renovado`);
+        } catch (e: any) {
+          notes.push(`${clock(Date.now())}  falhou ao trocar o certificado HTTPS: ${String(e?.message ?? e)}`);
+        }
+        if (!live) console.log(notes.at(-1));
+      })
+    : null;
   const awake = stayAwake();
   const realPort = app.server.port ?? port;
   const dbFile = db;
@@ -99,6 +142,7 @@ export async function start(f: Flags): Promise<number> {
   const stop = () => {
     if (stopped) return;
     stopped = true;
+    stopRenew?.();
     awake?.kill();
     app.stop();
   };
@@ -110,10 +154,11 @@ export async function start(f: Flags): Promise<number> {
       version: VERSION,
       app,
       port: realPort,
-      endpoints: endpoints(host.hostname, realPort, addrs, dns),
+      endpoints: endpoints(host.hostname, realPort, addrs, dns, secureAt),
       subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
       dbSize,
       awake: !!awake,
+      notes,
     });
     stop();
     return 0;
@@ -121,9 +166,9 @@ export async function start(f: Flags): Promise<number> {
 
   // ---------- plain / json ----------
   const dns = await selfDnsName();
-  const eps = endpoints(host.hostname, realPort, addrs, dns);
+  const eps = endpoints(host.hostname, realPort, addrs, dns, secureAt);
   if (f.json) {
-    console.log(JSON.stringify({ type: "ready", version: VERSION, port: realPort, db: dbFile, endpoints: eps, at: Date.now() }));
+    console.log(JSON.stringify({ type: "ready", version: VERSION, port: realPort, httpsPort: secureAt?.port ?? null, db: dbFile, endpoints: eps, ...(httpsNote ? { httpsNote } : {}), at: Date.now() }));
     listeners.add((e) => {
       const base = { type: e.type, at: e.at, user: { id: e.user.id, name: e.user.name }, device: { id: e.device.id, label: e.device.label, os: e.device.os } };
       const extra = e.type === "msg" || e.type === "edit" ? { msg: { id: e.msg.id, text: e.msg.text } } : e.type === "delete" ? { id: e.id } : {};
@@ -131,8 +176,9 @@ export async function start(f: Flags): Promise<number> {
     });
   } else {
     console.log(`\n  🕸  teiachat ${VERSION}  ·  db: ${dbFile}${awake ? "  ·  Mac acordado (caffeinate)" : ""}\n`);
-    const label = { magicdns: "tailnet", tailnet: "tailnet", lan: "LAN    ", local: "local  ", custom: "       " } as const;
-    for (const ep of eps) console.log(`  ${label[ep.kind]}  ${ep.url}   (${ep.iface}${ep.kind === "magicdns" ? " · identidade automática" : ""})`);
+    const label = { https: "https  ", magicdns: "tailnet", tailnet: "tailnet", lan: "LAN    ", local: "local  ", custom: "       " } as const;
+    for (const ep of eps) console.log(`  ${label[ep.kind]}  ${ep.url}   (${ep.iface}${ep.kind === "magicdns" || ep.kind === "https" ? " · identidade automática" : ""})`);
+    if (httpsNote) console.log(pc.dim(`\n  ${httpsNote}`));
     console.log("");
     listeners.add((e) => console.log(plainLine(e)));
   }

@@ -9,7 +9,9 @@ teiachat is meant for trusted networks: your LAN or your Tailscale tailnet.
 - On a plain LAN, anyone who can reach the port can join and choose a display name. Each browser gets a random
   token, stored only as a SHA-256 hash.
 - The WebSocket origin check blocks other websites from connecting through a visitor's browser.
-- Traffic is plain `ws://`. Inside a tailnet it is encrypted by WireGuard; on a LAN it is not.
+- On the tailnet, teiachat serves HTTPS/`wss://` with the machine's Tailscale certificate when the tailnet has
+  HTTPS certificates enabled (`--https auto`, the default), on top of WireGuard. On a LAN, traffic is plain
+  `http://`/`ws://` and is not encrypted.
 
 ## Reporting a vulnerability
 

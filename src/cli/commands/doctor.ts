@@ -3,7 +3,8 @@ import { Database } from "bun:sqlite";
 import { existsSync, statfsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { listAddrs } from "../../net";
-import { tailscaleStatus } from "../../tailscale";
+import { tailscaleCert, tailscaleStatus } from "../../tailscale";
+import { HTTPS_ADMIN_URL, certExpiry, planHttps } from "../../https";
 import { dbPath, loadConfig, projectRoot } from "../config";
 import { type Flags, type Task, type TaskStatus, exec, parallel, pc, printJson, sym } from "../ui";
 import { EXPECTED_SCHEMA } from "./db";
@@ -56,6 +57,24 @@ export function checks(): Record<string, () => Promise<Check>> {
       if (!t.installed) return warn("não instalada — só LAN, sem identidade automática", "https://tailscale.com/download");
       if (!t.running || !t.ip) return warn("instalada mas desconectada", "tailscale up");
       return okc(`${t.login ?? "?"} · ${t.host} · ${t.ip}${t.version ? ` · v${t.version}` : ""}`);
+    },
+
+    https: async () => {
+      if (cfg.https === "off") return info("desligado (https: off na configuração)");
+      const t = await tailscaleStatus();
+      const bind = cfg.host === "all" ? "0.0.0.0" : cfg.host === "local" ? "127.0.0.1" : cfg.host === "tailnet" ? (t.ip ?? "") : cfg.host;
+      const plan = planHttps(cfg.https, bind, t);
+      const bad = cfg.https === "on" ? failc : warn;
+      if ("skip" in plan) {
+        const fix = /desativados/.test(plan.skip) ? `${HTTPS_ADMIN_URL} → ative MagicDNS e HTTPS Certificates`
+          : /local/.test(plan.skip) ? `${CLI} setup  (escolha all ou tailnet)`
+          : /Tailscale/.test(plan.skip) ? "tailscale up" : undefined;
+        return /local|não encontrada/.test(plan.skip) ? info(plan.skip) : bad(plan.skip, fix);
+      }
+      const got = await tailscaleCert(plan.domain);
+      if ("error" in got) return bad(`não consegui o certificado: ${got.error}`, process.platform === "linux" ? "sudo tailscale set --operator=$USER" : undefined);
+      const until = certExpiry(got.cert);
+      return okc(`https://${plan.domain}:${cfg.httpsPort}${until ? ` · certificado até ${until.toLocaleDateString("pt-BR")}` : ""}`);
     },
 
     firewall: async () => {
