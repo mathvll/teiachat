@@ -17,6 +17,7 @@ export type Device = { id: string; userId: string; label: string; os: string };
 export type Reply = { id: number; userId: string; text: string; deleted: boolean } | null;
 export type Message = {
   id: number;
+  channelId: string;
   userId: string;
   deviceId: string | null;
   text: string;
@@ -26,6 +27,28 @@ export type Message = {
   deletedAt: number | null;
   reply: Reply;
 };
+
+/**
+ * A conversation. "public" = everyone (including people who join later); "private" = only its members;
+ * "dm" = exactly two people (a 1x1 is a channel too). The first public channel, "geral", always exists.
+ */
+export type ChannelKind = "public" | "private" | "dm";
+export type Channel = {
+  id: string;
+  kind: ChannelKind;
+  /** null for a dm (the client shows the other person). */
+  name: string | null;
+  /** Members of a private channel or dm; null for public (everyone). */
+  members: string[] | null;
+  createdBy: string | null;
+  createdAt: number;
+  /** Newest message id (0 = empty), so a client can tell what it hasn't read. */
+  lastId: number;
+};
+export const GENERAL = "geral";
+
+/** Who holds a role: a Tailscale login (works before they ever join) or a user id (LAN users). */
+export type RoleSubject = string; // "login:<email>" | "user:<id>"
 
 export type JoinInput = {
   token?: string;
@@ -39,7 +62,7 @@ export type JoinInput = {
 export type JoinResult = { user: User; device: Device; token: string; merged: string | null };
 
 const COLORS = ["#ef4444", "#f97316", "#d97706", "#65a30d", "#059669", "#0891b2", "#2563eb", "#7c3aed", "#c026d3", "#db2777"];
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 const sha256 = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex");
 const rid = (bytes: number) => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString("base64url");
@@ -73,6 +96,46 @@ function migrate(db: Database) {
       `);
     })();
   }
+  if (version < 5) {
+    // v4 → v5: channels (public/private/dm) with members, every existing message goes to "geral", and roles
+    // (the Anfitrião). Older teiachat versions can't read a v5 database.
+    db.transaction(() => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS channels (
+          id         TEXT PRIMARY KEY,
+          kind       TEXT NOT NULL CHECK (kind IN ('public', 'private', 'dm')),
+          name       TEXT,
+          name_key   TEXT UNIQUE,
+          dm_key     TEXT UNIQUE,
+          created_by TEXT REFERENCES users(id),
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS channel_members (
+          channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+          user_id    TEXT NOT NULL REFERENCES users(id),
+          added_at   INTEGER NOT NULL,
+          PRIMARY KEY (channel_id, user_id)
+        );
+        CREATE INDEX IF NOT EXISTS channel_members_user ON channel_members(user_id);
+        INSERT OR IGNORE INTO channels (id, kind, name, name_key, created_at)
+          VALUES ('${GENERAL}', 'public', 'geral', 'geral', ${Date.now()});
+        ALTER TABLE messages ADD COLUMN channel_id TEXT NOT NULL DEFAULT '${GENERAL}';
+        CREATE INDEX IF NOT EXISTS messages_channel ON messages(channel_id, id);
+        CREATE TABLE IF NOT EXISTS roles (
+          role    TEXT NOT NULL,
+          subject TEXT NOT NULL,
+          set_at  INTEGER NOT NULL,
+          PRIMARY KEY (role, subject)
+        );
+        PRAGMA user_version = 5;
+      `);
+    })();
+  }
+}
+
+/** Channel names are unique ignoring case, accents and extra spaces: "Projetos" = "projétos ". */
+export function channelKey(name: string): string {
+  return name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[\s_-]+/g, "-").replace(/^-|-$/g, "");
 }
 
 function migrateV2(db: Database) {
@@ -153,7 +216,7 @@ export function openDb(path: string) {
   const USER_COLS = `id, name, color, avatar, note`;
   const DEV_COLS = `id, user_id AS userId, label, os`;
   const MSG_COLS = `
-    m.id, m.user_id AS userId, m.device_id AS deviceId, m.text, m.reply_to AS replyTo,
+    m.id, m.channel_id AS channelId, m.user_id AS userId, m.device_id AS deviceId, m.text, m.reply_to AS replyTo,
     m.created_at AS createdAt, m.edited_at AS editedAt, m.deleted_at AS deletedAt,
     r.id AS rId, r.user_id AS rUserId, substr(r.text, 1, 140) AS rText, r.deleted_at AS rDeleted`;
 
@@ -192,28 +255,55 @@ export function openDb(path: string) {
     mergeDevs: db.query(`UPDATE devices SET user_id = ? WHERE user_id = ?`),
     dropUser: db.query(`DELETE FROM users WHERE id = ?`),
 
-    insertMsg: db.query<{ id: number }, [string, string | null, string, number | null, number]>(
-      `INSERT INTO messages (user_id, device_id, text, reply_to, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id`,
+    insertMsg: db.query<{ id: number }, [string, string, string | null, string, number | null, number]>(
+      `INSERT INTO messages (channel_id, user_id, device_id, text, reply_to, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
     ),
     getMsg: db.query<any, [number]>(`SELECT ${MSG_COLS} FROM messages m LEFT JOIN messages r ON r.id = m.reply_to WHERE m.id = ?`),
-    latest: db.query<any, [number]>(
+    latest: db.query<any, [string, number]>(
       `SELECT * FROM (SELECT ${MSG_COLS} FROM messages m LEFT JOIN messages r ON r.id = m.reply_to
-       ORDER BY m.id DESC LIMIT ?) ORDER BY id ASC`,
+       WHERE m.channel_id = ? ORDER BY m.id DESC LIMIT ?) ORDER BY id ASC`,
     ),
-    before: db.query<any, [number, number]>(
+    before: db.query<any, [string, number, number]>(
       `SELECT * FROM (SELECT ${MSG_COLS} FROM messages m LEFT JOIN messages r ON r.id = m.reply_to
-       WHERE m.id < ? ORDER BY m.id DESC LIMIT ?) ORDER BY id ASC`,
+       WHERE m.channel_id = ? AND m.id < ? ORDER BY m.id DESC LIMIT ?) ORDER BY id ASC`,
     ),
-    exists: db.query<{ id: number }, [number]>(`SELECT id FROM messages WHERE id = ? AND deleted_at IS NULL`),
-    owner: db.query<{ userId: string; deletedAt: number | null }, [number]>(
-      `SELECT user_id AS userId, deleted_at AS deletedAt FROM messages WHERE id = ?`,
+    exists: db.query<{ id: number }, [number, string]>(`SELECT id FROM messages WHERE id = ? AND channel_id = ? AND deleted_at IS NULL`),
+    owner: db.query<{ userId: string; deletedAt: number | null; channelId: string }, [number]>(
+      `SELECT user_id AS userId, deleted_at AS deletedAt, channel_id AS channelId FROM messages WHERE id = ?`,
     ),
+
+    // channels
+    channelById: db.query<any, [string]>(`SELECT id, kind, name, created_by AS createdBy, created_at AS createdAt FROM channels WHERE id = ?`),
+    channelsFor: db.query<any, [string]>(
+      `SELECT c.id, c.kind, c.name, c.created_by AS createdBy, c.created_at AS createdAt,
+              coalesce((SELECT max(id) FROM messages m WHERE m.channel_id = c.id), 0) AS lastId
+       FROM channels c
+       WHERE c.kind = 'public' OR EXISTS (SELECT 1 FROM channel_members cm WHERE cm.channel_id = c.id AND cm.user_id = ?)
+       ORDER BY c.created_at, c.id`,
+    ),
+    lastId: db.query<{ n: number }, [string]>(`SELECT coalesce(max(id), 0) AS n FROM messages WHERE channel_id = ?`),
+    members: db.query<{ userId: string }, [string]>(`SELECT user_id AS userId FROM channel_members WHERE channel_id = ? ORDER BY added_at, user_id`),
+    isMember: db.query<{ x: number }, [string, string]>(`SELECT 1 AS x FROM channel_members WHERE channel_id = ? AND user_id = ?`),
+    channelByKey: db.query<{ id: string }, [string]>(`SELECT id FROM channels WHERE name_key = ?`),
+    channelByDm: db.query<{ id: string }, [string]>(`SELECT id FROM channels WHERE dm_key = ?`),
+    insertChannel: db.query(`INSERT INTO channels (id, kind, name, name_key, dm_key, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`),
+    insertMember: db.query(`INSERT OR IGNORE INTO channel_members (channel_id, user_id, added_at) VALUES (?, ?, ?)`),
+    dmsOf: db.query<{ id: string; dmKey: string }, [string]>(
+      `SELECT c.id, c.dm_key AS dmKey FROM channels c JOIN channel_members cm ON cm.channel_id = c.id WHERE c.kind = 'dm' AND cm.user_id = ?`,
+    ),
+
+    // roles
+    roleSubjects: db.query<{ subject: string; setAt: number }, [string]>(`SELECT subject, set_at AS setAt FROM roles WHERE role = ? ORDER BY set_at DESC`),
+    clearRole: db.query(`DELETE FROM roles WHERE role = ?`),
+    insertRole: db.query(`INSERT OR REPLACE INTO roles (role, subject, set_at) VALUES (?, ?, ?)`),
+    renameSubject: db.query(`UPDATE OR REPLACE roles SET subject = ? WHERE subject = ?`),
     edit: db.query(`UPDATE messages SET text = ?, edited_at = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL`),
     del: db.query(`UPDATE messages SET text = '', deleted_at = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL`),
   };
 
   const shape = (r: any): Message => ({
     id: r.id,
+    channelId: r.channelId,
     userId: r.userId,
     deviceId: r.deviceId,
     text: r.text,
@@ -240,6 +330,39 @@ export function openDb(path: string) {
     q.insertDev.run(d.id, userId, hash, label, os, node, ip, Date.now(), Date.now());
     q.insertToken.run(hash, d.id, Date.now());
     return { device: d, token };
+  }
+
+  const dmKey = (a: string, b: string) => [a, b].sort().join("|");
+
+  /** `old` is being folded into `into`: their channels and 1x1s follow. */
+  function mergeChannels(into: string, old: string) {
+    for (const dm of q.dmsOf.all(old)) {
+      const other = dm.dmKey.split("|").find((x) => x !== old) ?? old;
+      const key = dmKey(into, other);
+      const existing = q.channelByDm.get(key);
+      if (existing && existing.id !== dm.id) {
+        // both already talked to that person: one conversation remains, with every message
+        db.run(`UPDATE messages SET channel_id = ? WHERE channel_id = ?`, [existing.id, dm.id]);
+        db.run(`DELETE FROM channels WHERE id = ?`, [dm.id]);
+      } else {
+        db.run(`UPDATE channels SET dm_key = ? WHERE id = ?`, [key, dm.id]);
+      }
+    }
+    db.run(`UPDATE OR IGNORE channel_members SET user_id = ? WHERE user_id = ?`, [into, old]);
+    db.run(`DELETE FROM channel_members WHERE user_id = ?`, [old]);
+    q.renameSubject.run(`user:${into}`, `user:${old}`);
+  }
+
+  function channelOut(row: any): Channel {
+    return {
+      id: row.id,
+      kind: row.kind,
+      name: row.name ?? null,
+      members: row.kind === "public" ? null : q.members.all(row.id).map((m) => m.userId),
+      createdBy: row.createdBy ?? null,
+      createdAt: row.createdAt,
+      lastId: row.lastId ?? q.lastId.get(row.id)!.n,
+    };
   }
 
   /** A new browser on a machine this user already uses: same device, one more token. */
@@ -275,6 +398,7 @@ export function openDb(path: string) {
           } else if (owner && !user.tsLogin) {
             // A local-only identity used from this Tailscale account → fold it into the account.
             q.mergeMsgs.run(owner.id, user.id);
+            mergeChannels(owner.id, user.id);
             q.mergeDevs.run(owner.id, user.id);
             q.dropUser.run(user.id);
             merged = user.id;
@@ -332,14 +456,68 @@ export function openDb(path: string) {
     users: (): UserListing[] => q.allUsers.all().map((u) => ({ ...publicUser(u), lastSeen: u.lastSeen ?? null })),
     devices: () => q.allDevices.all().map(publicDev),
 
-    post(userId: string, deviceId: string | null, text: string, replyTo: number | null): Message {
-      const parent = replyTo != null && q.exists.get(replyTo) ? replyTo : null;
-      const { id } = q.insertMsg.get(userId, deviceId, text, parent, Date.now())!;
+    post(channelId: string, userId: string, deviceId: string | null, text: string, replyTo: number | null): Message {
+      // a reply only points at a message of the same channel
+      const parent = replyTo != null && q.exists.get(replyTo, channelId) ? replyTo : null;
+      const { id } = q.insertMsg.get(channelId, userId, deviceId, text, parent, Date.now())!;
       return shape(q.getMsg.get(id));
     },
 
-    latest: (limit: number) => q.latest.all(limit).map(shape),
-    before: (id: number, limit: number) => q.before.all(id, limit).map(shape),
+    latest: (channelId: string, limit: number) => q.latest.all(channelId, limit).map(shape),
+    before: (channelId: string, id: number, limit: number) => q.before.all(channelId, id, limit).map(shape),
+
+    // ---------- channels ----------
+    channel(id: string): Channel | null {
+      const row = q.channelById.get(id);
+      return row ? channelOut(row) : null;
+    },
+    /** Every channel this user can see: all public ones plus the private ones and 1x1s they're in. */
+    channelsFor: (userId: string): Channel[] => q.channelsFor.all(userId).map(channelOut),
+    canSee(userId: string, channelId: string): boolean {
+      const c = q.channelById.get(channelId);
+      return !!c && (c.kind === "public" || !!q.isMember.get(channelId, userId));
+    },
+    /** Creates a public or private channel. Throws "exists" when the name (ignoring case/accents) is taken. */
+    createChannel: db.transaction((o: { kind: "public" | "private"; name: string; by: string; members?: string[] }): Channel => {
+      const key = channelKey(o.name);
+      if (!key) throw new Error("bad_name");
+      if (q.channelByKey.get(key)) throw new Error("exists");
+      const id = rid(6);
+      const now = Date.now();
+      q.insertChannel.run(id, o.kind, o.name, key, null, o.by, now);
+      if (o.kind === "private") {
+        for (const u of new Set([o.by, ...(o.members ?? [])])) if (q.userById.get(u)) q.insertMember.run(id, u, now);
+      }
+      return channelOut({ ...q.channelById.get(id), lastId: 0 });
+    }),
+    /** The 1x1 between two people: the existing one, or a new one. `created` tells which. */
+    openDm: db.transaction((a: string, b: string, by: string): { channel: Channel; created: boolean } => {
+      const key = dmKey(a, b);
+      const found = q.channelByDm.get(key);
+      if (found) return { channel: channelOut(q.channelById.get(found.id)), created: false };
+      const id = rid(6);
+      const now = Date.now();
+      q.insertChannel.run(id, "dm", null, null, key, by, now);
+      q.insertMember.run(id, a, now);
+      q.insertMember.run(id, b, now);
+      return { channel: channelOut({ ...q.channelById.get(id), lastId: 0 }), created: true };
+    }),
+
+    // ---------- roles ----------
+    /** Who holds a role, newest first (subjects like "login:a@b.c" or "user:<id>"). */
+    roleSubjects: (role: string) => q.roleSubjects.all(role),
+    /** Gives a role to exactly one subject (replaces whoever had it). */
+    setOnlyRole: db.transaction((role: string, subject: RoleSubject) => {
+      q.clearRole.run(role);
+      q.insertRole.run(role, subject, Date.now());
+    }),
+    clearRole: (role: string) => void q.clearRole.run(role),
+    /** The user a subject points at, if they have joined. */
+    subjectUser(subject: RoleSubject): string | null {
+      if (subject.startsWith("user:")) return q.userById.get(subject.slice(5))?.id ?? null;
+      if (subject.startsWith("login:")) return q.userByLogin.get(subject.slice(6).toLowerCase())?.id ?? null;
+      return null;
+    },
 
     /** Returns the edited message, "forbidden", or null if missing/deleted. */
     edit(userId: string, id: number, text: string): Message | "forbidden" | null {
@@ -350,12 +528,13 @@ export function openDb(path: string) {
       return shape(q.getMsg.get(id));
     },
 
-    delete(userId: string, id: number): true | "forbidden" | null {
+    /** Returns the message's channel, "forbidden", or null if missing/deleted. */
+    delete(userId: string, id: number): { channelId: string } | "forbidden" | null {
       const o = q.owner.get(id);
       if (!o || o.deletedAt != null) return null;
       if (o.userId !== userId) return "forbidden";
       q.del.run(Date.now(), id, userId);
-      return true;
+      return { channelId: o.channelId };
     },
 
     close: () => db.close(),

@@ -1,7 +1,7 @@
 // Full-screen live dashboard for `teia start`. Plain ANSI (no TUI framework): alternate screen,
 // line-diffed repaints capped at ~10 fps, resize-aware, compact layout for narrow terminals.
 import { renderUnicodeCompact } from "uqr";
-import type { Device, User } from "../db";
+import { GENERAL, type Channel, type Device, type Message, type User } from "../db";
 import type { createServer, ServerEvent } from "../server";
 import { pc } from "./ui";
 import { CLI } from "../runtime";
@@ -67,6 +67,16 @@ export function fmtUptime(ms: number) {
 const hhmm = (t: number) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", hour12: false });
 const hhmmss = (t: number) => new Date(t).toLocaleTimeString("pt-BR", { hour12: false });
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/**
+ * How a message shows up in the terminal. Private channels and 1x1s never show their text there: the screen
+ * may be visible to other people, and the chat's privacy should not depend on where the server runs.
+ */
+export function msgSummary(msg: Message, ch: Channel | null): { where: string; text: string } {
+  const kind = ch?.kind ?? "public";
+  const where = kind === "dm" ? "🔒 1x1" : kind === "private" ? `🔒 #${ch!.name}` : ch && ch.id !== GENERAL ? `#${ch.name}` : "";
+  return { where, text: kind === "public" ? oneLine(msg.text) : "(mensagem privada)" };
+}
 const MOBILE = /^(iOS|iPadOS|android)$/i;
 const devIcon = (os: string) => (MOBILE.test(os) ? "📱" : "💻");
 
@@ -131,7 +141,7 @@ export function dashboard(o: DashboardOptions): Promise<void> {
   const say = (text: string, bad = false) => { flash = { text, until: Date.now() + 3500, bad }; dirty = true; };
 
   // recent history so the feed isn't empty on start
-  for (const m of app.db.latest(6)) {
+  for (const m of app.db.latest(GENERAL, 6)) {
     if (m.deletedAt) continue;
     const u = users.get(m.userId);
     const d = m.deviceId ? devices.get(m.deviceId) : null;
@@ -145,15 +155,18 @@ export function dashboard(o: DashboardOptions): Promise<void> {
     switch (e.type) {
       case "join": pushActivity({ at: e.at, segs: [...who, [" entrou", pc.green]] }); break;
       case "leave": pushActivity({ at: e.at, segs: [...who, [" saiu", pc.dim]] }); break;
-      case "msg":
+      case "msg": {
         msgTimes.push(e.at);
-        pushActivity({ at: e.at, segs: [...who, [": ", pc.dim], [oneLine(e.msg.text)]] });
+        const s = msgSummary(e.msg, e.channel);
+        pushActivity({ at: e.at, segs: [...who, [s.where ? ` em ${s.where}` : "", pc.cyan], [": ", pc.dim], [s.text]] });
         break;
-      case "edit": pushActivity({ at: e.at, segs: [...who, [" editou ", pc.yellow], [`#${e.msg.id}: ${oneLine(e.msg.text)}`, pc.dim]] }); break;
+      }
+      case "edit": pushActivity({ at: e.at, segs: [...who, [" editou ", pc.yellow], [`#${e.msg.id}: ${msgSummary(e.msg, e.channel).text}`, pc.dim]] }); break;
       case "delete": pushActivity({ at: e.at, segs: [...who, [" apagou ", pc.red], [`#${e.id}`, pc.dim]] }); break;
       case "profile": pushActivity({ at: e.at, segs: [...who, [" atualizou o perfil", pc.cyan]] }); break;
     }
-    const extra = e.type === "msg" || e.type === "edit" ? `  “${oneLine(e.msg.text)}”` : e.type === "delete" ? `  #${e.id}` : "";
+    const sum = e.type === "msg" || e.type === "edit" ? msgSummary(e.msg, e.channel) : null;
+    const extra = sum ? `  ${sum.where ? sum.where + " " : ""}“${sum.text}”` : e.type === "delete" ? `  #${e.id}` : "";
     pushLog(`${hhmmss(e.at)}  ${e.type.padEnd(7)} ${e.user.name} · ${e.device.label}${extra}`);
     dirty = true;
   });

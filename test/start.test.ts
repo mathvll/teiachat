@@ -108,13 +108,20 @@ test("host resolution and endpoint ordering", () => {
   expect(endpoints("127.0.0.1", 7777, addrs, "mac.tail1.ts.net").map((e) => e.kind)).toEqual(["local"]);
 });
 
+const geral = { id: "geral", kind: "public" as const, name: "geral", members: null, createdBy: null, createdAt: 0, lastId: 0 };
+
 test("plain log line", () => {
   const user = { id: "u", name: "Matheus", color: "#000", avatar: null };
   const device = { id: "d", userId: "u", label: "iphone-15", os: "iOS" };
-  const line = plainLine({ type: "msg", user, device, at: Date.now(), msg: { id: 1, userId: "u", deviceId: "d", text: "olá\nmundo", replyTo: null, createdAt: 0, editedAt: null, deletedAt: null, reply: null } });
+  const line = plainLine({ type: "msg", user, device, at: Date.now(), channel: geral, msg: { id: 1, channelId: "geral", userId: "u", deviceId: "d", text: "olá\nmundo", replyTo: null, createdAt: 0, editedAt: null, deletedAt: null, reply: null } });
   expect(line).toContain("msg");
   expect(line).toContain("Matheus · iphone-15");
   expect(line).toContain("“olá mundo”");
+  // private conversations never print their text
+  const dm = { ...geral, id: "d1", kind: "dm" as const, name: null, members: ["u", "v"] };
+  const secret = plainLine({ type: "msg", user, device, at: Date.now(), channel: dm, msg: { id: 2, channelId: "d1", userId: "u", deviceId: "d", text: "segredo", replyTo: null, createdAt: 0, editedAt: null, deletedAt: null, reply: null } });
+  expect(secret).not.toContain("segredo");
+  expect(secret).toContain("1x1");
 });
 
 test("layout helpers", () => {
@@ -142,7 +149,7 @@ test("dashboard renders a frame and reacts to events (injected I/O)", async () =
   });
   const user = { id: "x", name: "Zed", color: "#000", avatar: null };
   const device = { id: "dz", userId: "x", label: "pixel", os: "android" };
-  listener!({ type: "msg", user, device, at: Date.now(), msg: { id: 99, userId: "x", deviceId: "dz", text: "teste do painel", replyTo: null, createdAt: Date.now(), editedAt: null, deletedAt: null, reply: null } });
+  listener!({ type: "msg", user, device, at: Date.now(), channel: geral, msg: { id: 99, channelId: "geral", userId: "x", deviceId: "dz", text: "teste do painel", replyTo: null, createdAt: Date.now(), editedAt: null, deletedAt: null, reply: null } });
   await Bun.sleep(250);
   const screen = frames.join("").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "");
   expect(screen).toContain("teiachat");

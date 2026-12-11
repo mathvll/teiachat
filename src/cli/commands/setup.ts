@@ -6,6 +6,8 @@ import { tailscaleStatus } from "../../tailscale";
 import { projectRoot, loadConfig, saveConfig, configPath } from "../config";
 import { type Flags, exec, interactive, parallel, pc, printJson, sym, fmtMs } from "../ui";
 import { commands } from "./index";
+import { dbPath } from "../config";
+import { readHost, setHost, clearHost } from "./anfitriao";
 
 const sha = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex");
 
@@ -117,6 +119,32 @@ export async function setup(f: Flags): Promise<number> {
   if (p.isCancel(host)) return 0;
   saveConfig({ host: String(host) });
   p.log.success(`salvo em ${pc.dim(configPath().replace(root + "/", ""))}`);
+
+  // Anfitrião: the machine's Tailscale login by default; on a shared/tagged server pick someone else.
+  {
+    const ts = await tailscaleStatus();
+    const file = dbPath(loadConfig());
+    const cur = readHost(file, ts.login);
+    const now = cur.manual ? cur.manual.replace(/^login:/, "") : null;
+    const pick = await p.select({
+      message: "Quem é o Anfitrião (cria canais)?",
+      initialValue: now ? "keep" : "auto",
+      options: [
+        ...(now ? [{ value: "keep", label: `Manter ${cur.user?.name ?? now}`, hint: "definido manualmente" }] : []),
+        { value: "auto", label: ts.login ? `Login desta máquina (${ts.login})` : "Automático", hint: ts.login ? "padrão" : "sem Tailscale aqui: ninguém até você escolher" },
+        { value: "other", label: "Outra pessoa…", hint: "login da Tailscale ou nome de quem já entrou" },
+      ],
+    });
+    if (p.isCancel(pick)) return 0;
+    if (pick === "auto") clearHost(file);
+    else if (pick === "other") {
+      const who = await p.text({ message: "Login da Tailscale (ex.: voce@gmail.com) ou nome", validate: (v) => (v?.trim() ? undefined : "obrigatório") });
+      if (p.isCancel(who)) return 0;
+      const r = setHost(file, String(who));
+      if ("error" in r) p.log.warn(r.error);
+      else p.log.success(`Anfitrião: ${r.name ?? r.subject.replace(/^login:/, "")}`);
+    }
+  }
 
   if (process.platform === "darwin" && commands.service) {
     const auto = await p.confirm({ message: "Iniciar o teiachat junto com o Mac (login)?", initialValue: false });

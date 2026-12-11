@@ -2,12 +2,13 @@
 import { statSync } from "node:fs";
 import { createServer, type ServerEvent } from "../../server";
 import { listAddrs, type Addr } from "../../net";
-import { selfDnsName } from "../../tailscale";
+import { selfDnsName, tailscaleStatus } from "../../tailscale";
+import { subjectOf } from "../../roles";
 import { httpsMode, httpsUrl, keepRenewed, setupHttps } from "../../https";
 import { VERSION } from "../../version";
 import { loadConfig, dbPath as configDbPath } from "../config";
 import { type Flags, interactive, opt, pc } from "../ui";
-import { dashboard, type Endpoint } from "../dashboard";
+import { dashboard, msgSummary, type Endpoint } from "../dashboard";
 import { CLI } from "../../runtime";
 
 export type HostResolution = { hostname: string; error?: string };
@@ -59,8 +60,11 @@ export function plainLine(e: ServerEvent): string {
   const who = `${e.user.name} · ${e.device.label}`;
   const head = `${clock(e.at)}  ${e.type.padEnd(7)} ${who}`;
   switch (e.type) {
-    case "msg": return `${head}  “${short(e.msg.text, 80)}”`;
-    case "edit": return `${head}  #${e.msg.id} → “${short(e.msg.text, 60)}”`;
+    case "msg": {
+      const s = msgSummary(e.msg, e.channel);
+      return `${head}  ${s.where ? s.where + " " : ""}“${short(s.text, 80)}”`;
+    }
+    case "edit": return `${head}  #${e.msg.id} → “${short(msgSummary(e.msg, e.channel).text, 60)}”`;
     case "delete": return `${head}  #${e.id}`;
     default: return head;
   }
@@ -84,9 +88,16 @@ export async function start(f: Flags): Promise<number> {
     return 1;
   }
   const httpsPort = Number(opt(f.raw, "https-port") ?? cfg.httpsPort);
+  const hostArg = opt(f.raw, "anfitriao") ?? Bun.env.TEIA_ANFITRIAO;
+  const setHost = hostArg ? subjectOf(hostArg) : null;
+  if (hostArg && !setHost) {
+    console.error(`${pc.red("✗")} --anfitriao espera um login da Tailscale (ex.: voce@gmail.com) ou user:<id>. Para escolher pelo nome: ${CLI} anfitriao set <nome>`);
+    return 1;
+  }
+  const ts = await tailscaleStatus();
   // The very first certificate can take up to a minute (Let's Encrypt); later starts answer from Tailscale's cache.
   const slow = f.json ? null : setTimeout(() => console.log(pc.dim("  obtendo o certificado HTTPS da Tailscale (a primeira vez pode levar até 1 min)…")), 1500);
-  const secure = await setupHttps(mode, host.hostname, httpsPort);
+  const secure = await setupHttps(mode, host.hostname, httpsPort, ts);
   if (slow) clearTimeout(slow);
   if (!secure.ok && secure.fatal) {
     console.error(`${pc.red("✗")} HTTPS: ${secure.reason}`);
@@ -99,6 +110,7 @@ export async function start(f: Flags): Promise<number> {
   try {
     app = createServer({
       port, hostname: host.hostname, dbPath: db, tls: secure.ok ? secure.tls : undefined,
+      autoHost: ts.login, setHost,
       onEvent: (e) => { for (const l of listeners) l(e); },
     });
   } catch (e: any) {
@@ -171,7 +183,9 @@ export async function start(f: Flags): Promise<number> {
     console.log(JSON.stringify({ type: "ready", version: VERSION, port: realPort, httpsPort: secureAt?.port ?? null, db: dbFile, endpoints: eps, ...(httpsNote ? { httpsNote } : {}), at: Date.now() }));
     listeners.add((e) => {
       const base = { type: e.type, at: e.at, user: { id: e.user.id, name: e.user.name }, device: { id: e.device.id, label: e.device.label, os: e.device.os } };
-      const extra = e.type === "msg" || e.type === "edit" ? { msg: { id: e.msg.id, text: e.msg.text } } : e.type === "delete" ? { id: e.id } : {};
+      const extra = e.type === "msg" || e.type === "edit"
+        ? { msg: { id: e.msg.id, channelId: e.msg.channelId, text: e.channel.kind === "public" ? e.msg.text : null } }
+        : e.type === "delete" ? { id: e.id } : {};
       console.log(JSON.stringify({ ...base, ...extra }));
     });
   } else {

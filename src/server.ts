@@ -1,5 +1,6 @@
 import type { Server, ServerWebSocket, WebSocketHandler } from "bun";
-import { openDb, type Db, type Device, type Message, type User } from "./db";
+import { GENERAL, openDb, type Channel, type Db, type Device, type Message, type User } from "./db";
+import { can, roleNames, type RoleMap } from "./roles";
 import { listAddrs } from "./net";
 import { whois, selfDnsName, normalizeIp, type Tailnet } from "./tailscale";
 import { ASSETS, contentType } from "./assets";
@@ -10,6 +11,7 @@ const ROOM = "geral";
 const MAX_TEXT = 4000;
 const MAX_NAME = 32;
 const MAX_NOTE = 80;
+const MAX_CHANNEL = 32;
 const MAX_AVATAR = 160_000; // ~120 KB image as data URL; the client sends 160px JPEG/WebP (~10 KB)
 const PAGE = 80;
 
@@ -42,6 +44,12 @@ export type Options = {
   awayMs?: number;
   /** Also serve HTTPS (Tailscale certificate) on these addresses; plain HTTP for `domain` redirects there. */
   tls?: TlsOptions;
+  /** Tailscale login of this machine: the default Anfitrião when none was set (`teiachat anfitriao set`). */
+  autoHost?: string | null;
+  /** Make this subject ("login:a@b.c" / "user:<id>") the Anfitrião, saved in the database (`--anfitriao`). */
+  setHost?: string | null;
+  /** How often to look for changes made by another process (e.g. `teiachat anfitriao set`). Default 1 s. */
+  watchMs?: number;
 };
 
 export type TlsOptions = {
@@ -59,8 +67,8 @@ type Who = { user: User; device: Device; at: number };
 export type ServerEvent =
   | ({ type: "join" } & Who)
   | ({ type: "leave" } & Who)
-  | ({ type: "msg"; msg: Message } & Who)
-  | ({ type: "edit"; msg: Message } & Who)
+  | ({ type: "msg"; msg: Message; channel: Channel } & Who)
+  | ({ type: "edit"; msg: Message; channel: Channel } & Who)
   | ({ type: "delete"; id: number } & Who)
   | ({ type: "profile" } & Who);
 
@@ -141,6 +149,49 @@ export function createServer(opts: Options = {}) {
     for (const s of listeners()) if (s !== ws.data.srv) s.publish(ROOM, frame);
   };
   const broadcast = (payload: object) => publishAll(JSON.stringify(payload));
+
+  /** Sends to everyone who can see the channel: the whole room for public ones, the members' sockets otherwise. */
+  const deliver = (ch: Channel | null, payload: object, except?: Ws) => {
+    if (!ch) return;
+    const frame = JSON.stringify(payload);
+    if (ch.kind === "public") {
+      if (except) others(except, frame);
+      else publishAll(frame);
+      return;
+    }
+    for (const u of ch.members ?? [])
+      for (const socks of online.get(u)?.values() ?? [])
+        for (const s of socks) if (s !== except) s.send(frame);
+  };
+  const channelOf = (m: any): string => (typeof m?.channelId === "string" && m.channelId ? m.channelId : GENERAL);
+
+  // ---------- roles ----------
+  /** Manual choice (roles table) wins; otherwise the Anfitrião is this machine's Tailscale login. */
+  if (opts.setHost) db.setOnlyRole("anfitriao", opts.setHost);
+  const computeRoles = (): RoleMap => {
+    const subs = db.roleSubjects("anfitriao");
+    const anfitriao = subs.length ? db.subjectUser(subs[0]!.subject) : opts.autoHost ? db.subjectUser(`login:${opts.autoHost.toLowerCase()}`) : null;
+    return { anfitriao };
+  };
+  let roles: RoleMap = computeRoles();
+  /** Recompute; tell everyone when it changed. */
+  const refreshRoles = () => {
+    const next = computeRoles();
+    if (roleNames.every((r) => next[r] === roles[r])) return;
+    roles = next;
+    broadcast({ t: "roles", roles });
+  };
+
+  // Another process (another terminal) changed the database → pick it up. `data_version` only moves on
+  // commits from other connections, so this costs one tiny query per tick.
+  const version = () => (db.raw.query("PRAGMA data_version").get() as { data_version: number }).data_version;
+  let seenVersion = version();
+  const watcher = setInterval(() => {
+    const v = version();
+    if (v === seenVersion) return;
+    seenVersion = v;
+    refreshRoles();
+  }, opts.watchMs ?? 1000);
   /** Broadcast who is online/away, but only when it actually changed. */
   let lastPresence = "";
   const presence = () => {
@@ -270,7 +321,8 @@ export function createServer(opts: Options = {}) {
         const deviceCameOnline = goOnline(ws, r.user.id, r.device.id);
         if (emit && deviceCameOnline) emit({ type: "join", user: r.user, device: r.device, at: Date.now() });
 
-        const messages = db.latest(PAGE);
+        refreshRoles(); // a pending Anfitrião (set by login before joining) may have just arrived
+        const messages = db.latest(GENERAL, PAGE);
         send(ws, {
           t: "welcome",
           version: VERSION,
@@ -280,6 +332,9 @@ export function createServer(opts: Options = {}) {
           tailnet: !!ws.data.tailnet?.login,
           users: db.users(),
           devices: db.devices(),
+          channels: db.channelsFor(r.user.id),
+          channelId: GENERAL,
+          roles,
           messages,
           hasMore: messages.length === PAGE,
           online: onlineList(),
@@ -303,11 +358,14 @@ export function createServer(opts: Options = {}) {
         case "send": {
           const text = clean(m.text, MAX_TEXT);
           if (!text) return;
-          const msg = db.post(me.id, dev.id, text, asId(m.replyTo));
+          const channelId = channelOf(m);
+          if (!db.canSee(me.id, channelId)) return err("forbidden", "você não está nesta conversa");
+          const msg = db.post(channelId, me.id, dev.id, text, asId(m.replyTo));
+          const ch = db.channel(channelId)!;
           messagesTotal++;
-          broadcast({ t: "msg", msg });
+          deliver(ch, { t: "msg", msg });
           ok({ id: msg.id });
-          if (emit) emit({ type: "msg", msg, user: me, device: dev, at: msg.createdAt });
+          if (emit) emit({ type: "msg", msg, channel: ch, user: me, device: dev, at: msg.createdAt });
           return;
         }
         case "edit": {
@@ -317,9 +375,10 @@ export function createServer(opts: Options = {}) {
           const r = db.edit(me.id, id, text);
           if (r === "forbidden") return err("forbidden", "só dá pra editar suas mensagens");
           if (!r) return err("not_found", "mensagem não existe");
-          broadcast({ t: "edited", msg: r });
+          const ch = db.channel(r.channelId)!;
+          deliver(ch, { t: "edited", msg: r });
           ok();
-          if (emit) emit({ type: "edit", msg: r, user: me, device: dev, at: Date.now() });
+          if (emit) emit({ type: "edit", msg: r, channel: ch, user: me, device: dev, at: Date.now() });
           return;
         }
         case "delete": {
@@ -328,16 +387,51 @@ export function createServer(opts: Options = {}) {
           const r = db.delete(me.id, id);
           if (r === "forbidden") return err("forbidden", "só dá pra apagar suas mensagens");
           if (!r) return err("not_found", "mensagem não existe");
-          broadcast({ t: "deleted", id });
+          deliver(db.channel(r.channelId), { t: "deleted", id, channelId: r.channelId });
           ok();
           if (emit) emit({ type: "delete", id, user: me, device: dev, at: Date.now() });
           return;
         }
         case "history": {
+          // No `before` → the latest page (opening a channel); with `before` → older messages.
+          const channelId = channelOf(m);
+          if (!db.canSee(me.id, channelId)) return err("forbidden", "você não está nesta conversa");
           const before = asId(m.before);
-          if (!before) return;
-          const messages = db.before(before, PAGE);
-          send(ws, { t: "history", messages, hasMore: messages.length === PAGE });
+          const messages = before ? db.before(channelId, before, PAGE) : db.latest(channelId, PAGE);
+          send(ws, { t: "history", channelId, older: !!before, messages, hasMore: messages.length === PAGE });
+          ok();
+          return;
+        }
+        case "channel.create": {
+          // Only the Anfitrião. members "all" (default) → public, everyone including future people;
+          // a list → private, just them (the creator is always in).
+          if (!can(roles, me.id, "channel.create")) return err("forbidden", "só o Anfitrião cria canais");
+          const name = cleanLine(m.name, MAX_CHANNEL).replace(/^#+/, "").trim();
+          if (!name) return err("bad_name", "dê um nome ao canal");
+          const list = Array.isArray(m.members) ? [...new Set(m.members.filter((x: unknown) => typeof x === "string"))] as string[] : null;
+          if (list && !list.some((u) => u !== me.id)) return err("no_members", "escolha pelo menos uma pessoa");
+          let ch: Channel;
+          try {
+            ch = list ? db.createChannel({ kind: "private", name, by: me.id, members: list }) : db.createChannel({ kind: "public", name, by: me.id });
+          } catch (e: any) {
+            if (e?.message === "exists") return err("exists", `já existe um canal chamado “${name}”`);
+            if (e?.message === "bad_name") return err("bad_name", "use letras ou números no nome");
+            throw e;
+          }
+          deliver(ch, { t: "channel", channel: ch });
+          ok({ channel: ch });
+          return;
+        }
+        case "dm.open": {
+          // Anyone opens a 1x1 with someone; the Anfitrião can also open one between two other people.
+          const b = typeof m.userId === "string" ? m.userId : "";
+          const a = typeof m.from === "string" && m.from ? m.from : me.id;
+          if (!b || a === b) return err("bad_dm", "escolha outra pessoa");
+          if (!db.user(a) || !db.user(b)) return err("not_found", "pessoa não encontrada");
+          if (a !== me.id && b !== me.id && !can(roles, me.id, "dm.bridge")) return err("forbidden", "só o Anfitrião cria conversa entre outras pessoas");
+          const { channel, created } = db.openDm(a, b, me.id);
+          if (created) deliver(channel, { t: "channel", channel });
+          ok({ channel, created });
           return;
         }
         case "profile": {
@@ -371,9 +465,12 @@ export function createServer(opts: Options = {}) {
           ok();
           return;
         }
-        case "typing":
-          others(ws, JSON.stringify({ t: "typing", userId: me.id }));
+        case "typing": {
+          const channelId = channelOf(m);
+          if (!db.canSee(me.id, channelId)) return;
+          deliver(db.channel(channelId), { t: "typing", userId: me.id, channelId }, ws);
           return;
+        }
         case "ping":
           send(ws, { t: "pong", at: m.at });
           return;
@@ -454,7 +551,10 @@ export function createServer(opts: Options = {}) {
         startedAt,
       };
     },
+    /** Current role holders (role → user id). */
+    roles: () => roles,
     stop() {
+      clearInterval(watcher);
       for (const t of timers) clearTimeout(t);
       timers.clear();
       for (const s of secure) s.stop(true);
@@ -483,7 +583,8 @@ export async function main() {
                     <ip>     → um IP específico
   --db <path>     arquivo SQLite (env TEIA_DB, padrão ./data/teiachat.db)
   --https <m>     HTTPS com o certificado da Tailscale (env TEIA_HTTPS): auto (padrão), on, off
-  --https-port <n>  porta do HTTPS (env TEIA_HTTPS_PORT, padrão 7443)`);
+  --https-port <n>  porta do HTTPS (env TEIA_HTTPS_PORT, padrão 7443)
+  --anfitriao <login>  define o Anfitrião (env TEIA_ANFITRIAO; padrão: login da Tailscale desta máquina)`);
     return;
   }
 
@@ -515,7 +616,13 @@ export async function main() {
     console.error(`✗ HTTPS: ${secure.reason}`);
     process.exit(1);
   }
-  const app = createServer({ port, hostname, dbPath, tls: secure.ok ? secure.tls : undefined });
+  const { tailscaleStatus } = await import("./tailscale");
+  const { subjectOf } = await import("./roles");
+  const hostArg = arg("anfitriao") ?? Bun.env.TEIA_ANFITRIAO;
+  const app = createServer({
+    port, hostname, dbPath, tls: secure.ok ? secure.tls : undefined,
+    autoHost: (await tailscaleStatus()).login, setHost: hostArg ? subjectOf(hostArg) : null,
+  });
   const p = app.server.port;
   const sp = app.httpsPort();
   const stopRenew = secure.ok && sp ? keepRenewed(secure.tls.domain, secure.tls, (next) => {
