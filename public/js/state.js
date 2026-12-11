@@ -17,6 +17,10 @@ export const S = {
   msgs: new Map(),
   order: [],
   online: new Map(), // userId -> Set(deviceId)
+  away: new Set(), // userIds online but with every tab idle/hidden for 30 s+
+  lastSeen: new Map(), // userId -> ms timestamp of their last connection
+  loaded: false, // first snapshot ("welcome") arrived; until then skeletons show
+  peopleLimit: 5, // sidebar people list shows this many, "Ver mais" adds 5
   hasMore: false,
   loadingMore: false,
   replyTo: null,
@@ -32,13 +36,15 @@ export const E = {
   list: $("list"), scroller: $("scroller"), loadMore: $("loadMore"), jump: $("jump"),
   form: $("form"), input: $("input"), sendBtn: $("sendBtn"),
   ctx: $("ctx"), ctxLabel: $("ctxLabel"), ctxCancel: $("ctxCancel"), typing: $("typing"),
-  onlineList: $("onlineList"), version: $("version"),
+  people: $("people"), peopleMore: $("peopleMore"), peopleCount: $("peopleCount"), version: $("version"),
   sheet: $("sheet"), sheetPreview: $("sheetPreview"),
   profileDlg: $("profileDlg"), profileForm: $("profileForm"), profileTitle: $("profileTitle"), profileSubmit: $("profileSubmit"),
+  profileClose: $("profileClose"),
   tsBadge: $("tsBadge"), avatarPreview: $("avatarPreview"), avatarChoose: $("avatarChoose"), avatarRemove: $("avatarRemove"),
   avatarFile: $("avatarFile"), nameInput: $("nameInput"), deviceInput: $("deviceInput"),
+  noteInput: $("noteInput"), noteCount: $("noteCount"), noteClear: $("noteClear"),
   // elements that exist in both the sidebar and the compact header
-  conns: all(".conn"), latencies: all(".latency"), onlineCounts: all(".online-count"),
+  conns: all(".conn"), latencies: all(".latency"), roomSubs: all(".room-sub-text"),
   meAvatars: all(".me-avatar"), meNames: all(".me-name"), meDevices: all(".me-device"), themeBtns: all("[data-theme-toggle]"),
 };
 
@@ -52,6 +58,20 @@ export const initial = (name) => ([...(name || "?")][0] || "?").toUpperCase();
 export const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 export const hhmm = (ts) => new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 export const oneLine = (s, n) => s.replace(/\s+/g, " ").slice(0, n);
+
+/** "online" | "away" | "offline" — decided by the server from open connections. */
+export const statusOf = (id) => (!S.online.has(id) ? "offline" : S.away.has(id) ? "away" : "online");
+
+/** "há instantes", "há 5 min", "há 3 h", "ontem", "12 dez" */
+export function ago(ts) {
+  if (!ts) return "";
+  const s = Math.max(0, (Date.now() - ts) / 1000);
+  if (s < 60) return "há instantes";
+  if (s < 3600) return `há ${Math.floor(s / 60)} min`;
+  if (s < 86400 && sameDay(ts, Date.now())) return `há ${Math.floor(s / 3600)} h`;
+  if (sameDay(ts, Date.now() - 864e5)) return "ontem";
+  return new Date(ts).toLocaleDateString([], { day: "numeric", month: "short" });
+}
 
 // ---------- devices ----------
 const MOBILE_OS = /^(iOS|iPadOS|android)$/i;

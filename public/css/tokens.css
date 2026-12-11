@@ -5,6 +5,12 @@
   --radius: 12px;
   --radius-l: 18px;
   --ease: cubic-bezier(.2, .8, .2, 1);
+  /* motion: one spring-ish curve for things that appear, a quick one for things that leave */
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-in: cubic-bezier(.4, 0, 1, 1);
+  --spring: cubic-bezier(.3, 1.35, .45, 1);   /* fallback; replaced by a real spring below */
+  --dur-in: .42s;
+  --dur-out: .2s;
   --sidebar-w: 268px;
   --header-h: 56px;
 
@@ -26,6 +32,10 @@
   --danger: #dc3b3b;
   --ok: #1fb57a;
   --warn: #e3a008;
+  --away: #f2a516;
+  --offline: #a3aab8;
+  --skeleton: #e9ecf1;
+  --skeleton-hi: #f5f6f9;
   --shadow: 0 1px 2px #0000000d, 0 8px 24px #0000000f;
   --shadow-l: 0 18px 50px #00000026;
   --scrim: #0f121866;
@@ -50,8 +60,20 @@
   --danger: #ff6b6b;
   --ok: #34d399;
   --warn: #fbbf24;
+  --away: #f5b83d;
+  --offline: #5d6575;
+  --skeleton: #1c2028;
+  --skeleton-hi: #262b35;
   --shadow: 0 1px 2px #0000004d, 0 8px 24px #00000040;
   --shadow-l: 0 18px 50px #00000080;
   --scrim: #000000a0;
   color-scheme: dark;
+}
+
+/* Real spring where the browser supports linear() easing (Safari 17.2+, Chrome 113+, Firefox 112+). */
+@supports (animation-timing-function: linear(0, 1)) {
+  :root {
+    --spring: linear(0, .009, .035 2.1%, .141 4.4%, .723 12.9%, .938 16.7%, 1.017 19.4%, 1.067, 1.099 24.3%,
+      1.108 26%, 1.1, 1.077 30.6%, 1.018 35.4%, .997 38.5%, .985 42.5%, .988 49.2%, 1.001 62.1%, 1);
+  }
 }

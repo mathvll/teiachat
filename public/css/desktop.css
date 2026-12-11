@@ -12,11 +12,13 @@
 
 .list { padding: 16px 0 12px; }
 .msg { padding: 1px 28px; }
+.typing-row { padding: 6px 28px 12px; }
+.sk-msgs { padding: 16px 28px; }
 .bubble { max-width: min(62%, 680px); }
 
 /* Comfortable reading width on very wide screens */
 @media (min-width: 1600px) {
-  .list, .composer > * { max-width: 1200px; margin-inline: auto; }
+  .list, .typing-row, .composer > * { max-width: 1200px; margin-inline: auto; }
   .list { width: 100%; }
 }
 

@@ -42,15 +42,21 @@
         <div class="channel active"><span>#</span> geral</div>
       </nav>
 
-      <section class="sb-section grow">
-        <h3>Online — <span class="online-count">0</span></h3>
-        <ul id="onlineList" class="people"></ul>
+      <section class="sb-section grow" aria-labelledby="peopleTitle">
+        <h3 class="sb-h"><span id="peopleTitle">Pessoas</span><small id="peopleCount" class="sb-count"></small></h3>
+        <!-- Skeleton rows until the first snapshot arrives; people.js replaces them. -->
+        <ul id="people" class="people" aria-busy="true">
+          <li class="sk-row" aria-hidden="true"><span class="sk sk-circle"></span><span class="sk-lines"><span class="sk sk-line" style="width:62%"></span><span class="sk sk-line sm" style="width:40%"></span></span></li>
+          <li class="sk-row" aria-hidden="true"><span class="sk sk-circle"></span><span class="sk-lines"><span class="sk sk-line" style="width:48%"></span><span class="sk sk-line sm" style="width:58%"></span></span></li>
+          <li class="sk-row" aria-hidden="true"><span class="sk sk-circle"></span><span class="sk-lines"><span class="sk sk-line" style="width:55%"></span><span class="sk sk-line sm" style="width:34%"></span></span></li>
+        </ul>
+        <button id="peopleMore" class="people-more" hidden></button>
       </section>
 
       <footer class="sb-foot">
         <button class="me-card" data-edit-name title="Editar perfil">
-          <span class="avatar me-avatar"></span>
-          <span class="me-text"><b class="me-name">…</b><small class="muted me-device">editar perfil</small></span>
+          <span class="avatar me-avatar sk"></span>
+          <span class="me-text"><b class="me-name"><span class="sk sk-line" style="width:88px"></span></b><small class="muted me-device"><span class="sk sk-line sm" style="width:120px"></span></small></span>
         </button>
         <div class="sb-row">
           <span class="status"><span class="conn off"></span><span class="latency muted small"></span></span>
@@ -65,17 +71,30 @@
         <button class="icon-btn compact-only" data-open-drawer title="Menu">☰</button>
         <div class="room">
           <b># geral</b>
-          <button class="room-sub" data-open-drawer><span class="dot"></span><span class="online-count">0</span> online</button>
+          <button class="room-sub" data-open-drawer><span class="dot"></span><span class="room-sub-text">conectando…</span></button>
         </div>
         <div class="spacer"></div>
         <span class="status compact-only"><span class="latency muted small"></span><span class="conn off"></span></span>
         <button class="theme-btn icon-btn compact-only" data-theme-toggle></button>
-        <button class="avatar me-avatar compact-only" data-edit-name title="Editar perfil"></button>
+        <button class="avatar me-avatar sk compact-only" data-edit-name title="Editar perfil"></button>
       </header>
 
       <main id="scroller" class="scroller">
-        <div id="loadMore" class="load-more" hidden>carregando…</div>
-        <div id="list" class="list" role="log" aria-live="polite"></div>
+        <div id="loadMore" class="load-more" hidden></div>
+        <div id="list" class="list" role="log" aria-live="polite" aria-busy="true">
+          <!-- Skeleton conversation until the first snapshot arrives; render.js replaces it. -->
+          <div class="sk-msgs" aria-hidden="true">
+            <div class="sk-msg"><span class="sk sk-circle"></span><span class="sk sk-bubble" style="width:46%"></span></div>
+            <div class="sk-msg"><span class="sk sk-circle hide"></span><span class="sk sk-bubble tall" style="width:62%"></span></div>
+            <div class="sk-msg mine"><span class="sk sk-bubble" style="width:38%"></span></div>
+            <div class="sk-msg mine"><span class="sk sk-bubble" style="width:54%"></span></div>
+            <div class="sk-msg"><span class="sk sk-circle"></span><span class="sk sk-bubble" style="width:30%"></span></div>
+            <div class="sk-msg mine"><span class="sk sk-bubble tall" style="width:66%"></span></div>
+            <div class="sk-msg"><span class="sk sk-circle"></span><span class="sk sk-bubble" style="width:50%"></span></div>
+          </div>
+        </div>
+        <!-- iMessage-style "typing" bubble, lives right after the last message -->
+        <div id="typing" class="typing-row" hidden aria-live="polite"></div>
       </main>
 
       <button id="jump" class="jump" hidden>↓ novas mensagens</button>
@@ -85,7 +104,6 @@
           <span id="ctxLabel"></span>
           <button id="ctxCancel" class="icon-btn" title="Cancelar (Esc)">✕</button>
         </div>
-        <div id="typing" class="typing"></div>
         <form id="form" class="composer-row">
           <textarea id="input" rows="1" autocomplete="off" enterkeyhint="send"></textarea>
           <button id="sendBtn" class="send" type="submit" title="Enviar" aria-label="Enviar">
@@ -102,32 +120,57 @@
     <div class="sheet-card" role="menu">
       <div id="sheetPreview" class="sheet-preview"></div>
       <button data-sheet="reply">↩︎ Responder</button>
-      <button data-sheet="copy">⧉ Copiar texto</button>
+      <button data-sheet="copy">⧉ Copiar texto <small class="muted">ou segure a mensagem</small></button>
       <button data-sheet="edit" data-mine>✎ Editar</button>
       <button data-sheet="delete" data-mine class="danger">🗑 Apagar</button>
       <button data-close-sheet class="cancel">Cancelar</button>
     </div>
   </div>
 
-  <dialog id="profileDlg">
-    <form method="dialog" id="profileForm" class="setup">
-      <h2 id="profileTitle">Bem-vindo ao teiachat</h2>
-      <div id="tsBadge" class="ts-badge" hidden></div>
-      <div class="pick">
-        <button type="button" id="avatarPreview" class="avatar big" title="Escolher foto"></button>
-        <div class="pick-actions">
-          <button type="button" id="avatarChoose" class="link">Escolher foto</button>
-          <button type="button" id="avatarRemove" class="link muted">Remover foto</button>
-          <input type="file" id="avatarFile" accept="image/*" hidden />
+  <dialog id="profileDlg" class="modal" aria-labelledby="profileTitle">
+    <form method="dialog" id="profileForm" class="setup" novalidate>
+      <header class="modal-head">
+        <h2 id="profileTitle">Bem-vindo ao teiachat</h2>
+        <button type="button" id="profileClose" class="icon-btn modal-x" title="Fechar" aria-label="Fechar">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+
+      <div class="modal-body">
+        <div id="tsBadge" class="ts-badge" hidden></div>
+
+        <div class="pick">
+          <button type="button" id="avatarPreview" class="avatar big" title="Escolher foto" aria-label="Escolher foto"></button>
+          <div class="pick-actions">
+            <button type="button" id="avatarChoose" class="pill">Escolher foto</button>
+            <button type="button" id="avatarRemove" class="pill ghost">Remover</button>
+            <input type="file" id="avatarFile" accept="image/*" hidden />
+          </div>
         </div>
+
+        <label class="field">
+          <span class="field-label">Seu nome</span>
+          <input id="nameInput" maxlength="32" placeholder="Como você quer aparecer" required autocomplete="nickname" enterkeyhint="next" />
+        </label>
+
+        <label class="field">
+          <span class="field-label">Recado <span class="hint">opcional · aparece ao lado do seu nome</span></span>
+          <span class="input-wrap">
+            <input id="noteInput" maxlength="80" placeholder="ex.: 🎧 focado · volto às 15h" autocomplete="off" enterkeyhint="next" />
+            <button type="button" id="noteClear" class="input-clear" title="Limpar recado" aria-label="Limpar recado" hidden>✕</button>
+          </span>
+          <small id="noteCount" class="counter" aria-live="polite"></small>
+        </label>
+
+        <label class="field">
+          <span class="field-label">Este dispositivo <span class="hint">aparece discreto nas suas mensagens</span></span>
+          <input id="deviceInput" maxlength="32" placeholder="ex.: macbook, iphone" autocomplete="off" enterkeyhint="done" />
+        </label>
       </div>
-      <label class="field">Seu nome
-        <input id="nameInput" maxlength="32" placeholder="Como você quer aparecer" required autocomplete="nickname" />
-      </label>
-      <label class="field">Este dispositivo <span class="hint">aparece discreto nas suas mensagens</span>
-        <input id="deviceInput" maxlength="32" placeholder="ex.: macbook, iphone" />
-      </label>
-      <button class="primary" id="profileSubmit">Entrar</button>
+
+      <footer class="modal-foot">
+        <button class="primary" id="profileSubmit"><span class="btn-label">Entrar</span></button>
+      </footer>
     </form>
   </dialog>
 

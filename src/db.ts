@@ -3,8 +3,14 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Tailnet } from "./tailscale";
 
-/** A person. On a tailnet, one Tailscale login = one user, across all their devices. */
-export type User = { id: string; name: string; color: string; avatar: string | null };
+/**
+ * A person. On a tailnet, one Tailscale login = one user, across all their devices.
+ * `note` is the optional "recado" the user writes (e.g. "🎧 focado"); it is independent of
+ * the online/away/offline status, which the server derives from open connections.
+ */
+export type User = { id: string; name: string; color: string; avatar: string | null; note?: string | null };
+/** A user as listed to clients: plus when any of their devices was last connected. */
+export type UserListing = User & { lastSeen: number | null };
 /** A browser/app instance belonging to a user. Each has its own secret token. */
 export type Device = { id: string; userId: string; label: string; os: string };
 
@@ -33,7 +39,7 @@ export type JoinInput = {
 export type JoinResult = { user: User; device: Device; token: string; merged: string | null };
 
 const COLORS = ["#ef4444", "#f97316", "#d97706", "#65a30d", "#059669", "#0891b2", "#2563eb", "#7c3aed", "#c026d3", "#db2777"];
-const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 const sha256 = (s: string) => new Bun.CryptoHasher("sha256").update(s).digest("hex");
 const rid = (bytes: number) => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString("base64url");
@@ -42,7 +48,16 @@ const pickColor = () => COLORS[Math.floor(Math.random() * COLORS.length)]!;
 function migrate(db: Database) {
   const version = (db.query("PRAGMA user_version").get() as any).user_version as number;
   if (version >= SCHEMA_VERSION) return;
+  if (version < 2) migrateV2(db);
+  if (version < 3) {
+    // v2 → v3: the user's "recado" (free-text note shown in the people list).
+    db.transaction(() => {
+      db.exec(`ALTER TABLE users ADD COLUMN note TEXT; PRAGMA user_version = 3;`);
+    })();
+  }
+}
 
+function migrateV2(db: Database) {
   const hasUsers = !!db.query(`SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'`).get();
   const legacy = hasUsers && (db.query(`PRAGMA table_info(users)`).all() as any[]).some((c) => c.name === "token_hash");
 
@@ -97,7 +112,7 @@ function migrate(db: Database) {
         edited_at  INTEGER,
         deleted_at INTEGER
       );
-      PRAGMA user_version = ${SCHEMA_VERSION};
+      PRAGMA user_version = 2;
     `);
   })();
   db.exec("PRAGMA foreign_keys = ON");
@@ -117,7 +132,7 @@ export function openDb(path: string) {
   migrate(db);
   db.exec("PRAGMA foreign_keys = ON");
 
-  const USER_COLS = `id, name, color, avatar`;
+  const USER_COLS = `id, name, color, avatar, note`;
   const DEV_COLS = `id, user_id AS userId, label, os`;
   const MSG_COLS = `
     m.id, m.user_id AS userId, m.device_id AS deviceId, m.text, m.reply_to AS replyTo,
@@ -131,7 +146,10 @@ export function openDb(path: string) {
     setLogin: db.query(`UPDATE users SET ts_login = ? WHERE id = ?`),
     setName: db.query(`UPDATE users SET name = ? WHERE id = ?`),
     setAvatar: db.query(`UPDATE users SET avatar = ? WHERE id = ?`),
-    allUsers: db.query<User, []>(`SELECT ${USER_COLS} FROM users`),
+    setNote: db.query(`UPDATE users SET note = ? WHERE id = ?`),
+    allUsers: db.query<UserListing, []>(
+      `SELECT ${USER_COLS}, (SELECT max(last_seen) FROM devices d WHERE d.user_id = users.id) AS lastSeen FROM users`,
+    ),
 
     devByToken: db.query<Device & { tsNode: string | null }, [string]>(`SELECT ${DEV_COLS}, ts_node AS tsNode FROM devices WHERE token_hash = ?`),
     devById: db.query<Device, [string]>(`SELECT ${DEV_COLS} FROM devices WHERE id = ?`),
@@ -139,6 +157,7 @@ export function openDb(path: string) {
       `INSERT INTO devices (id, user_id, token_hash, label, os, ts_node, last_ip, last_seen, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ),
     touchDev: db.query(`UPDATE devices SET last_ip = ?, last_seen = ? WHERE id = ?`),
+    seenDev: db.query(`UPDATE devices SET last_seen = ? WHERE id = ?`),
     adoptNode: db.query(`UPDATE devices SET ts_node = ?, os = ?, label = CASE WHEN label = 'navegador' THEN ? ELSE label END WHERE id = ?`),
     setDevLabel: db.query(`UPDATE devices SET label = ? WHERE id = ?`),
     setDevOs: db.query(`UPDATE devices SET os = ? WHERE id = ?`),
@@ -180,11 +199,11 @@ export function openDb(path: string) {
     reply: r.rId == null ? null : { id: r.rId, userId: r.rUserId, text: r.rDeleted ? "" : r.rText, deleted: r.rDeleted != null },
   });
 
-  const publicUser = (u: User): User => ({ id: u.id, name: u.name, color: u.color, avatar: u.avatar });
+  const publicUser = (u: User): User => ({ id: u.id, name: u.name, color: u.color, avatar: u.avatar, note: u.note ?? null });
   const publicDev = (d: Device): Device => ({ id: d.id, userId: d.userId, label: d.label, os: d.os });
 
   function createUser(name: string, avatar: string | null, login: string | null): User {
-    const u: User = { id: rid(6), name, color: pickColor(), avatar };
+    const u: User = { id: rid(6), name, color: pickColor(), avatar, note: null };
     q.insertUser.run(u.id, u.name, u.color, u.avatar, login, Date.now());
     return u;
   }
@@ -264,9 +283,12 @@ export function openDb(path: string) {
     device: (id: string) => q.devById.get(id),
     setName: (userId: string, name: string) => void q.setName.run(name, userId),
     setAvatar: (userId: string, avatar: string | null) => void q.setAvatar.run(avatar, userId),
+    setNote: (userId: string, note: string | null) => void q.setNote.run(note, userId),
     setDeviceLabel: (deviceId: string, label: string) => void q.setDevLabel.run(label, deviceId),
+    /** Remember when a device was last connected (shown as "visto há …" for offline users). */
+    seen: (deviceId: string, at = Date.now()) => void q.seenDev.run(at, deviceId),
 
-    users: () => q.allUsers.all().map(publicUser),
+    users: (): UserListing[] => q.allUsers.all().map((u) => ({ ...publicUser(u), lastSeen: u.lastSeen ?? null })),
     devices: () => q.allDevices.all().map(publicDev),
 
     post(userId: string, deviceId: string | null, text: string, replyTo: number | null): Message {

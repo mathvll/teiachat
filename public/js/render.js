@@ -1,7 +1,11 @@
-// DOM rendering: message list, online list, header bits. No socket logic here.
+// DOM rendering: message list, typing bubble, header bits. No socket logic here.
 import { E, S, user, device, deviceIcon, initial, sameDay, hhmm, oneLine } from "./state.js";
+import { dots, leave, reducedMotion, toast } from "./ui.js";
+
+export { toast };
 
 const GROUP_MS = 5 * 60_000;
+const REPLY_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 8.2V5.6a.8.8 0 0 0-1.36-.57L3.5 10.1a.8.8 0 0 0 0 1.14l5.14 5.07A.8.8 0 0 0 10 15.74V13.1c4.2-.1 7.03 1.03 9.36 4.31.27.38.86.15.8-.31C19.5 11.83 16.2 8.66 10 8.2Z"/></svg>`;
 
 function dayLabel(ts) {
   const d = new Date(ts), now = new Date();
@@ -18,6 +22,7 @@ function dayEl(ts) {
 }
 
 export function paintAvatar(el, u) {
+  el.classList.remove("sk");
   el.textContent = initial(u.name);
   el.style.backgroundColor = u.color;
   el.style.backgroundImage = u.avatar ? `url(${JSON.stringify(u.avatar)})` : "";
@@ -36,7 +41,8 @@ function msgEl(m, prev, next) {
   if (!grouped(m, next)) el.classList.add("tail");
   el.innerHTML =
     `<div class="avatar"></div>` +
-    `<div class="bubble"><div class="meta"><span class="name"></span></div><div class="q"></div><div class="body"></div></div>` +
+    `<div class="bubble"><div class="meta"><span class="name"></span></div><div class="q"></div><div class="body"></div>` +
+    `<button class="reply-btn" data-act="reply" title="Responder" aria-label="Responder">${REPLY_SVG}</button></div>` +
     `<div class="actions"></div>`;
   fill(el, m);
   return el;
@@ -86,9 +92,14 @@ export function fill(el, m) {
   bt.append(hhmm(m.createdAt));
   body.append(bt);
 
-  el.querySelector(".actions").innerHTML =
-    `<button data-act="reply" title="Responder">↩︎</button>` +
-    (mine ? `<button data-act="edit" title="Editar">✎</button><button data-act="delete" class="danger" title="Apagar">🗑</button>` : "");
+  // Other people's messages: a small reply button on the bubble's corner (every device).
+  // Mine: the hover toolbar (mouse) or the bottom sheet (touch) has reply/edit/delete.
+  const canReply = !mine && !m.deletedAt;
+  el.classList.toggle("can-reply", canReply);
+  el.querySelector(".reply-btn").hidden = !canReply;
+  el.querySelector(".actions").innerHTML = mine
+    ? `<button data-act="reply" title="Responder">↩︎</button><button data-act="edit" title="Editar">✎</button><button data-act="delete" class="danger" title="Apagar">🗑</button>`
+    : "";
 }
 
 function quoteEl(r) {
@@ -132,16 +143,37 @@ export function renderAll() {
     if (!prev || !sameDay(prev.createdAt, m.createdAt)) frag.append(dayEl(m.createdAt));
     frag.append(msgEl(m, prev, msgs[i + 1]));
   });
+  // First real content replaces the skeleton with a short cross-fade.
+  if (E.list.getAttribute("aria-busy") === "true") {
+    E.list.removeAttribute("aria-busy");
+    E.list.classList.add("reveal");
+    E.list.addEventListener("animationend", () => E.list.classList.remove("reveal"), { once: true });
+  }
   E.list.replaceChildren(frag);
-  E.loadMore.hidden = !S.hasMore;
+  renderLoadMore();
 }
 
-export function append(m) {
+/** Spinner row above the oldest message: dots while a page is loading. */
+export function renderLoadMore() {
+  E.loadMore.hidden = !S.hasMore;
+  const loading = !!S.loadingMore;
+  if (loading && !E.loadMore.firstChild) E.loadMore.append(dots("carregando mensagens antigas"));
+  else if (!loading) E.loadMore.replaceChildren();
+}
+
+/** Append a live message. `animate` plays the iMessage-like entrance. */
+export function append(m, { animate = true } = {}) {
   const prev = S.msgs.get(S.order[S.order.length - 1]);
   S.order.push(m.id);
   if (!prev || !sameDay(prev.createdAt, m.createdAt)) E.list.append(dayEl(m.createdAt));
   if (grouped(prev, m)) E.list.querySelector(`.msg[data-id="${prev.id}"]`)?.classList.remove("tail");
-  E.list.append(msgEl(m, prev, null));
+  const el = msgEl(m, prev, null);
+  if (animate && !reducedMotion()) {
+    el.classList.add("enter");
+    el.addEventListener("animationend", () => el.classList.remove("enter"), { once: true });
+  }
+  E.list.append(el);
+  return el;
 }
 
 export function refresh(id) {
@@ -156,6 +188,7 @@ export function refresh(id) {
 
 export function refreshUser(id) {
   E.list.querySelectorAll(`.msg[data-user="${id}"]`).forEach((el) => fill(el, S.msgs.get(+el.dataset.id)));
+  renderTyping(true);
 }
 
 export function refreshDevice(id) {
@@ -170,54 +203,11 @@ export function renderMe() {
   if (!S.me) return;
   for (const a of E.meAvatars) paintAvatar(a, S.me);
   for (const n of E.meNames) n.textContent = S.me.name;
-  for (const d of E.meDevices) d.textContent = S.device ? `${S.device.label} · editar perfil` : "editar perfil";
+  for (const d of E.meDevices) {
+    const bits = [S.me.note || S.device?.label, "editar perfil"].filter(Boolean);
+    d.textContent = bits.join(" · ");
+  }
   E.version.textContent = S.version ? `v${S.version}` : "";
-}
-
-export function renderOnline() {
-  for (const c of E.onlineCounts) c.textContent = S.online.size;
-  const me = S.me?.id;
-  const ids = [...S.online.keys()].sort((a, b) => (a === me ? -1 : b === me ? 1 : user(a).name.localeCompare(user(b).name)));
-  E.onlineList.replaceChildren(
-    ...ids.map((id) => {
-      const u = user(id);
-      const devs = [...(S.online.get(id) ?? [])].map(device);
-      const li = document.createElement("li");
-      const av = document.createElement("span");
-      av.className = "avatar";
-      paintAvatar(av, u);
-      const who = document.createElement("span");
-      who.className = "who";
-      const name = document.createElement("span");
-      name.textContent = u.name;
-      const sub = document.createElement("small");
-      sub.textContent = devs.map((d) => d.label).filter(Boolean).join(", ");
-      who.append(name, sub);
-      const icons = document.createElement("span");
-      icons.className = "devs";
-      icons.innerHTML = devs.map((d) => deviceIcon(d.os)).join("");
-      icons.title = sub.textContent;
-      li.append(av, who, icons);
-      if (id === me) {
-        const you = document.createElement("span");
-        you.className = "you";
-        you.textContent = "você";
-        li.append(you);
-      }
-      return li;
-    }),
-  );
-}
-
-let toastTimer;
-export function toast(text) {
-  document.querySelector(".toast")?.remove();
-  const t = document.createElement("div");
-  t.className = "toast";
-  t.textContent = text;
-  document.body.append(t);
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.remove(), 3200);
 }
 
 export function setConn(state) {
@@ -230,21 +220,47 @@ export function setLatency(text) {
   for (const l of E.latencies) l.textContent = text;
 }
 
-export function renderTyping() {
-  const names = [...S.typers.keys()].filter((id) => id !== S.me?.id).map((id) => user(id).name);
-  E.typing.style.color = "";
-  E.typing.textContent =
-    names.length === 0 ? "" :
-    names.length === 1 ? `${names[0]} está digitando…` :
-    names.length <= 3 ? `${names.join(", ")} estão digitando…` : "várias pessoas digitando…";
-}
+// ---------- typing bubble ----------
+/**
+ * Shows who's typing as an iMessage-style bubble with bouncing dots after the last message.
+ * `instant` skips the exit animation (used when their message arrives: the bubble "becomes" it).
+ */
+export function renderTyping(instant = false) {
+  const ids = [...S.typers.keys()].filter((id) => id !== S.me?.id);
+  const row = E.typing;
+  if (!ids.length) {
+    if (row.hidden) return;
+    if (instant) { row.classList.remove("leaving"); row.hidden = true; }
+    else leave(row);
+    return;
+  }
+  const stick = atBottom();
+  const names = ids.map((id) => user(id).name);
+  const label =
+    names.length === 1 ? `${names[0]} está digitando` :
+    names.length <= 3 ? `${names.slice(0, -1).join(", ")} e ${names.at(-1)} estão digitando` : "várias pessoas digitando";
 
-let noteTimer;
-export function flashNote(text) {
-  E.typing.textContent = text;
-  E.typing.style.color = "var(--danger)";
-  clearTimeout(noteTimer);
-  noteTimer = setTimeout(renderTyping, 3000);
+  const avs = document.createElement("div");
+  avs.className = "typing-avatars";
+  for (const id of ids.slice(0, 3)) {
+    const a = document.createElement("span");
+    a.className = "avatar";
+    paintAvatar(a, user(id));
+    avs.append(a);
+  }
+  const bubble = document.createElement("div");
+  bubble.className = "typing-bubble";
+  bubble.append(dots(label));
+  const who = document.createElement("span");
+  who.className = "typing-name";
+  who.textContent = names.length <= 2 ? names.join(" e ") : `${names.length} pessoas`;
+  row.replaceChildren(avs, bubble, who);
+  row.setAttribute("aria-label", label);
+
+  row.classList.remove("leaving"); // cancels an exit in progress
+  const wasHidden = row.hidden;
+  row.hidden = false;
+  if (wasHidden && stick) toBottom(true);
 }
 
 export function updateTitle() {
@@ -253,4 +269,7 @@ export function updateTitle() {
 
 // ---------- scrolling ----------
 export const atBottom = () => E.scroller.scrollHeight - E.scroller.scrollTop - E.scroller.clientHeight < 80;
-export const toBottom = () => { E.scroller.scrollTop = E.scroller.scrollHeight; E.jump.hidden = true; };
+export const toBottom = (smooth = false) => {
+  E.scroller.scrollTo({ top: E.scroller.scrollHeight, behavior: smooth && !reducedMotion() ? "smooth" : "auto" });
+  E.jump.hidden = true;
+};

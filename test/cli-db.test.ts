@@ -3,6 +3,7 @@ import { mkdtempSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "../src/server";
+import { SCHEMA_VERSION } from "../src/db";
 import { backup, dbCmd, restoreFile, serverUp, stats, validate, listBackups } from "../src/cli/commands/db";
 import { launchdPlist, systemdUnit, type ServiceSpec } from "../src/cli/commands/service";
 import { checks } from "../src/cli/commands/doctor";
@@ -55,7 +56,7 @@ test("backup is consistent while the server keeps writing", async () => {
   expect(s.users).toBe(2);
   expect(s.devices).toBe(2);
   expect(s.messages).toBeGreaterThan(0);
-  expect(s.schema).toBe(2);
+  expect(s.schema).toBe(SCHEMA_VERSION);
   a.ws.close();
   b.ws.close();
 });

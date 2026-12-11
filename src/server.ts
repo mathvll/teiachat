@@ -9,6 +9,7 @@ import { VERSION } from "./version";
 const ROOM = "geral";
 const MAX_TEXT = 4000;
 const MAX_NAME = 32;
+const MAX_NOTE = 80;
 const MAX_AVATAR = 160_000; // ~120 KB image as data URL; the client sends 160px JPEG/WebP (~10 KB)
 const PAGE = 80;
 
@@ -19,6 +20,8 @@ type WsData = {
   device: Device | null;
   tokens: number;
   last: number;
+  /** When this tab went to the background / idle (null = in front of the user). */
+  idleSince: number | null;
 };
 type Ws = ServerWebSocket<WsData>;
 
@@ -32,6 +35,8 @@ export type Options = {
   identify?: (ip: string) => Promise<Tailnet | null>;
   /** Observability hook (dashboard, logs). Called synchronously; errors are swallowed. Zero cost when unset. */
   onEvent?: (e: ServerEvent) => void;
+  /** How long every tab of a user must stay idle/hidden before they show as "ausente". Default 30 s. */
+  awayMs?: number;
 };
 
 type Who = { user: User; device: Device; at: number };
@@ -76,13 +81,28 @@ export function createServer(opts: Options = {}) {
         try { hook(e); } catch {}
       }
     : null;
+  const awayMs = opts.awayMs ?? 30_000;
   const startedAt = Date.now();
   let sockets = 0;
   let messagesTotal = (db.raw.query("SELECT count(*) AS n FROM messages").get() as { n: number }).n;
 
   /** userId -> deviceId -> open sockets */
-  const online = new Map<string, Map<string, number>>();
-  const onlineList = () => [...online].map(([u, devs]) => ({ u, d: [...devs.keys()] }));
+  const online = new Map<string, Map<string, Set<Ws>>>();
+
+  /** Away = every open tab of the user has been idle/hidden for at least `awayMs`. */
+  function isAway(devs: Map<string, Set<Ws>>, now: number) {
+    let latest = 0;
+    for (const socks of devs.values())
+      for (const s of socks) {
+        if (s.data.idleSince == null) return false;
+        latest = Math.max(latest, s.data.idleSince);
+      }
+    return now - latest >= awayMs;
+  }
+  const onlineList = () => {
+    const now = Date.now();
+    return [...online].map(([u, devs]) => ({ u, d: [...devs.keys()], away: isAway(devs, now) }));
+  };
 
   const allow = (ws: Ws): boolean => {
     if (!rate) return true;
@@ -98,20 +118,37 @@ export function createServer(opts: Options = {}) {
   const send = (ws: Ws, payload: object): void => void ws.send(JSON.stringify(payload));
   const fail = (ws: Ws, code: string, msg: string): void => send(ws, { t: "error", code, msg });
   const broadcast = (payload: object) => server.publish(ROOM, JSON.stringify(payload));
-  const presence = () => broadcast({ t: "presence", online: onlineList() });
+  /** Broadcast who is online/away, but only when it actually changed. */
+  let lastPresence = "";
+  const presence = () => {
+    const frame = JSON.stringify({ t: "presence", online: onlineList() });
+    if (frame === lastPresence) return;
+    lastPresence = frame;
+    server.publish(ROOM, frame);
+  };
+  /** Re-check presence once a tab that just went idle crosses the away threshold. */
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const recheckLater = () => {
+    const t = setTimeout(() => {
+      timers.delete(t);
+      presence();
+    }, awayMs + 25);
+    timers.add(t);
+  };
 
-  function goOnline(u: string, d: string) {
+  function goOnline(ws: Ws, u: string, d: string) {
     let devs = online.get(u);
     if (!devs) online.set(u, (devs = new Map()));
-    const n = devs.get(d) ?? 0;
-    devs.set(d, n + 1);
-    return n === 0; // a device came online
+    let socks = devs.get(d);
+    if (!socks) devs.set(d, (socks = new Set()));
+    socks.add(ws);
+    return socks.size === 1; // a device came online
   }
-  function goOffline(u: string, d: string) {
+  function goOffline(ws: Ws, u: string, d: string) {
     const devs = online.get(u);
-    if (!devs) return false;
-    const n = (devs.get(d) ?? 1) - 1;
-    if (n > 0) return void devs.set(d, n), false;
+    const socks = devs?.get(d);
+    if (!devs || !socks?.delete(ws)) return false;
+    if (socks.size) return false;
     devs.delete(d);
     if (!devs.size) online.delete(u);
     return true;
@@ -136,7 +173,9 @@ export function createServer(opts: Options = {}) {
         }
         const ip = normalizeIp(srv.requestIP(req)?.address ?? "");
         const tailnet = await identify(ip).catch(() => null);
-        const data: WsData = { ip, tailnet, user: null, device: null, tokens: rate ? rate.burst : 0, last: performance.now() };
+        const data: WsData = {
+          ip, tailnet, user: null, device: null, tokens: rate ? rate.burst : 0, last: performance.now(), idleSince: null,
+        };
         if (srv.upgrade(req, { data })) return;
         return new Response("upgrade failed", { status: 400 });
       }
@@ -168,7 +207,7 @@ export function createServer(opts: Options = {}) {
       },
 
       message(ws, raw) {
-        if (!allow(ws)) return fail(ws, "rate", "devagar aí 🙂");
+        const limited = !allow(ws);
         let m: any;
         try {
           m = JSON.parse(typeof raw === "string" ? raw : raw.toString());
@@ -176,9 +215,16 @@ export function createServer(opts: Options = {}) {
           return fail(ws, "bad_json", "invalid json");
         }
 
+        // Requests may carry a `ref`; the reply ({t:"ok"} or {t:"error"}) echoes it so the client
+        // can show loading/success/error on the exact control that started the request.
+        const ref = asId(m?.ref);
+        const ok = (extra?: object) => void (ref && send(ws, { t: "ok", ref, ...extra }));
+        const err = (code: string, msg: string) => send(ws, { t: "error", code, msg, ...(ref ? { ref } : {}) });
+        if (limited) return err("rate", "devagar aí 🙂");
+
         // First frame must be hello.
         if (!ws.data.user) {
-          if (m?.t !== "hello") return fail(ws, "auth", "send hello first");
+          if (m?.t !== "hello") return err("auth", "send hello first");
           const r = db.join({
             token: typeof m.token === "string" ? m.token : undefined,
             tailnet: ws.data.tailnet,
@@ -190,7 +236,7 @@ export function createServer(opts: Options = {}) {
           });
           ws.data.user = r.user;
           ws.data.device = r.device;
-          const deviceCameOnline = goOnline(r.user.id, r.device.id);
+          const deviceCameOnline = goOnline(ws, r.user.id, r.device.id);
           if (emit && deviceCameOnline) emit({ type: "join", user: r.user, device: r.device, at: Date.now() });
 
           const messages = db.latest(PAGE);
@@ -216,7 +262,7 @@ export function createServer(opts: Options = {}) {
           }
           ws.publish(ROOM, JSON.stringify({ t: "user", user: r.user }));
           ws.publish(ROOM, JSON.stringify({ t: "device", device: r.device }));
-          if (deviceCameOnline) presence();
+          presence();
           return;
         }
 
@@ -229,27 +275,30 @@ export function createServer(opts: Options = {}) {
             const msg = db.post(me.id, dev.id, text, asId(m.replyTo));
             messagesTotal++;
             broadcast({ t: "msg", msg });
+            ok({ id: msg.id });
             if (emit) emit({ type: "msg", msg, user: me, device: dev, at: msg.createdAt });
             return;
           }
           case "edit": {
             const id = asId(m.id);
             const text = clean(m.text, MAX_TEXT);
-            if (!id || !text) return fail(ws, "bad_edit", "invalid edit");
+            if (!id || !text) return err("bad_edit", "invalid edit");
             const r = db.edit(me.id, id, text);
-            if (r === "forbidden") return fail(ws, "forbidden", "só dá pra editar suas mensagens");
-            if (!r) return fail(ws, "not_found", "mensagem não existe");
+            if (r === "forbidden") return err("forbidden", "só dá pra editar suas mensagens");
+            if (!r) return err("not_found", "mensagem não existe");
             broadcast({ t: "edited", msg: r });
+            ok();
             if (emit) emit({ type: "edit", msg: r, user: me, device: dev, at: Date.now() });
             return;
           }
           case "delete": {
             const id = asId(m.id);
-            if (!id) return;
+            if (!id) return err("bad_delete", "invalid delete");
             const r = db.delete(me.id, id);
-            if (r === "forbidden") return fail(ws, "forbidden", "só dá pra apagar suas mensagens");
-            if (!r) return fail(ws, "not_found", "mensagem não existe");
+            if (r === "forbidden") return err("forbidden", "só dá pra apagar suas mensagens");
+            if (!r) return err("not_found", "mensagem não existe");
             broadcast({ t: "deleted", id });
+            ok();
             if (emit) emit({ type: "delete", id, user: me, device: dev, at: Date.now() });
             return;
           }
@@ -261,20 +310,34 @@ export function createServer(opts: Options = {}) {
             return;
           }
           case "profile": {
-            // Any subset of: name, avatar (data URL or null), device label.
+            // Any subset of: name, avatar (data URL or null), device label, note ("" or null clears it).
             const name = m.name === undefined ? undefined : cleanLine(m.name, MAX_NAME);
             const avatar = m.avatar === undefined ? undefined : cleanAvatar(m.avatar);
             const label = m.device === undefined ? undefined : cleanLine(m.device, MAX_NAME);
-            if (m.avatar !== undefined && avatar === undefined) return fail(ws, "bad_avatar", "imagem inválida ou grande demais");
+            const note = m.note === undefined ? undefined : cleanLine(m.note ?? "", MAX_NOTE) || null;
+            if (m.avatar !== undefined && avatar === undefined) return err("bad_avatar", "imagem inválida ou grande demais");
             if (name) { db.setName(me.id, name); me.name = name; }
             if (avatar !== undefined) { db.setAvatar(me.id, avatar); me.avatar = avatar; }
-            if (name || avatar !== undefined) broadcast({ t: "user", user: db.user(me.id) });
+            if (note !== undefined) { db.setNote(me.id, note); me.note = note; }
+            if (name || avatar !== undefined || note !== undefined) broadcast({ t: "user", user: db.user(me.id) });
             if (label) {
               db.setDeviceLabel(dev.id, label);
               dev.label = label;
               broadcast({ t: "device", device: dev });
             }
-            if (emit && (name || avatar !== undefined || label)) emit({ type: "profile", user: me, device: dev, at: Date.now() });
+            const changed = !!name || avatar !== undefined || note !== undefined || !!label;
+            if (emit && changed) emit({ type: "profile", user: me, device: dev, at: Date.now() });
+            ok();
+            return;
+          }
+          case "activity": {
+            // The tab went to the background / user stopped interacting (idle: true), or came back.
+            const idle = m.idle === true;
+            const was = ws.data.idleSince;
+            ws.data.idleSince = idle ? (was ?? Date.now()) : null;
+            if (idle && was == null) recheckLater();
+            presence();
+            ok();
             return;
           }
           case "typing":
@@ -289,10 +352,12 @@ export function createServer(opts: Options = {}) {
       close(ws) {
         const { user, device } = ws.data;
         sockets--;
-        if (user && device && goOffline(user.id, device.id)) {
-          presence();
+        if (user && device && goOffline(ws, user.id, device.id)) {
+          db.seen(device.id);
           if (emit) emit({ type: "leave", user, device, at: Date.now() });
         }
+        // Even when another tab of the same device stays open, away may have changed.
+        if (user) presence();
       },
     },
   });
@@ -309,6 +374,8 @@ export function createServer(opts: Options = {}) {
       };
     },
     stop() {
+      for (const t of timers) clearTimeout(t);
+      timers.clear();
       server.stop(true);
       db.close();
     },

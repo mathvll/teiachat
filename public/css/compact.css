@@ -20,5 +20,6 @@ body.drawer-open .scrim { opacity: 1; pointer-events: auto; }
 
 /* bubbles are shared (base.css); compact only tightens spacing */
 .msg { padding: 1px 10px; }
+.typing-row { padding: 4px 10px 10px; }
 .bubble { max-width: 80%; }
 .actions { display: none !important; }

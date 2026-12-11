@@ -5,6 +5,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Added
+- **Status "ausente"**: someone shows as away when every tab/device of theirs has been in the background (or
+  untouched for 5 min) for 30 s. Comes back to online on the next interaction.
+- **People list** in the sidebar now lists everyone — online, then away, then offline ("visto há 2 h") — five at a
+  time with "Ver mais" / "Mostrar menos". Rows update in place and slide to their new spot when a status changes.
+- **Recado**: an optional note in your profile (e.g. "🎧 focado · volto às 15h"), shown under your name. It is
+  separate from the online/away/offline status. Schema v3 adds the column; existing databases migrate on start.
+- **Reply button** on the top-right corner of other people's messages (always on touch, on hover with a mouse).
+- **Hold a message for 1.5 s to copy it** (toast "Mensagem copiada").
+- iMessage-style motion: new messages grow into place, the typing indicator is a bubble with bouncing dots after the
+  last message (and turns into the message when it arrives), toasts, sheets and dialogs animate in and out.
+  Everything respects "reduce motion".
+- Skeleton loading for the conversation, the people list and your profile card on first load.
+- One shared loader (the same three dots) for every wait on the server: sending, saving the profile, older
+  messages, processing a photo. Requests now carry a `ref` that the server answers with `ok`/`error`.
+
+### Changed
+- Profile dialog redesigned: ✕ to close (also Esc and tapping outside), "Salvar" only enabled when something
+  changed, ✓ feedback before closing. On phones it opens as a bottom sheet.
+
+### Fixed
+- Tapping the empty space beside a message (same row) no longer opens the message actions; only the bubble does.
+- Phones no longer zoom in when focusing a profile field (every field is 16 px+ on touch screens).
+
 ## [0.4.2] — 2026-12-10
 
 First published release with the changes listed under 0.4.1: `teiachat stop`, `teiachat menu`, correct

@@ -1,12 +1,12 @@
 // Composer: send, reply, edit, keyboard shortcuts.
 import { E, S, user, oneLine, isTouch } from "./state.js";
-import { out } from "./socket.js";
-import { flashNote } from "./render.js";
+import { out, request } from "./socket.js";
+import { busy, toast } from "./ui.js";
 
 export function autosize() {
   E.input.style.height = "auto";
   E.input.style.height = Math.min(E.input.scrollHeight, innerHeight * 0.4) + "px";
-  E.sendBtn.disabled = !E.input.value.trim();
+  E.sendBtn.disabled = !E.input.value.trim() || E.sendBtn.dataset.state === "loading";
 }
 
 function setCtx(nodes) {
@@ -83,16 +83,31 @@ export function initComposer() {
     }
   });
 
-  E.form.addEventListener("submit", (e) => {
+  E.form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const text = E.input.value.trim();
     if (!text) return;
-    const ok = S.editing ? out({ t: "edit", id: S.editing, text }) : out({ t: "send", text, replyTo: S.replyTo });
-    if (!ok) return flashNote("sem conexão — a mensagem continua aqui");
+    const editing = S.editing, replyTo = S.replyTo;
+    const frame = editing ? { t: "edit", id: editing, text } : { t: "send", text, replyTo };
+    // Clear right away (feels instant); the button shows the shared loader only if the
+    // server takes a moment, and the text comes back if it never confirms.
+    const pending = request(frame);
     E.input.value = "";
     lastTyping = 0;
     clearCtx();
     autosize();
     E.input.focus();
+    try {
+      await busy(E.sendBtn, pending, { delay: 250, doneMs: 0 });
+    } catch (err) {
+      if (!E.input.value) {
+        if (editing) startEdit(editing);
+        else if (replyTo) startReply(replyTo);
+        E.input.value = text;
+      }
+      toast(err.code === "offline" ? "sem conexão — a mensagem continua aqui" : err.message, "error");
+    } finally {
+      autosize();
+    }
   });
 }

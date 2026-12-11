@@ -201,7 +201,7 @@ test("migrates a v0.1 database without losing messages or tokens", async () => {
 
   const v2 = createServer({ port: 0, hostname: "127.0.0.1", dbPath: path, rate: false, identify: async () => null });
   const c = await client({ token: "tok123" }, null, `ws://127.0.0.1:${v2.server.port}/ws`);
-  expect(c.me).toMatchObject({ id: "u1", name: "Matheus" });
+  expect(c.me).toMatchObject({ id: "u1", name: "Matheus", note: null }); // v3 column added on the way
   expect(c.welcome.messages[0]).toMatchObject({ text: "Opa", userId: "u1", deviceId: "u1-d" });
   c.ws.close();
   v2.stop();
@@ -217,7 +217,8 @@ test("rejects foreign origins", async () => {
 test("serves the web client", async () => {
   const base = `http://127.0.0.1:${app.server.port}`;
   expect(await (await fetch(base + "/")).text()).toContain("teiachat");
-  for (const p of ["/css/mobile.css", "/js/main.js", "/js/profile.js"]) expect((await fetch(base + p)).status).toBe(200);
+  for (const p of ["/css/mobile.css", "/js/main.js", "/js/profile.js", "/js/ui.js", "/js/people.js", "/js/activity.js"])
+    expect((await fetch(base + p)).status).toBe(200);
 });
 
 test("latency: 1000 sequential round-trips", async () => {

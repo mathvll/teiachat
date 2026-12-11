@@ -5,12 +5,16 @@ import { connect } from "./socket.js";
 import { initComposer } from "./composer.js";
 import { initActions } from "./actions.js";
 import { initProfile, openEdit } from "./profile.js";
+import { initPeople } from "./people.js";
+import { initActivity } from "./activity.js";
 import { updateTitle } from "./render.js";
 
 initTheme();
 initComposer();
 initActions();
 initProfile();
+initPeople();
+initActivity();
 
 document.querySelectorAll("[data-edit-name]").forEach((b) => b.addEventListener("click", openEdit));
 

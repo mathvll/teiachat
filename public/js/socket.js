@@ -1,13 +1,50 @@
 // WebSocket connection + server event handling.
 import { E, S, store, guessDevice } from "./state.js";
 import * as R from "./render.js";
+import { renderPeople } from "./people.js";
 import { clearCtx, autosize } from "./composer.js";
-import { openJoin } from "./profile.js";
+import { openJoin, joined } from "./profile.js";
+import { reportActivity } from "./activity.js";
 
 let ws, retry = 0, pingTimer, retryTimer;
 
 export const out = (o) => (ws?.readyState === 1 ? (ws.send(JSON.stringify(o)), true) : false);
 export const isOpen = () => !!ws;
+
+// ---------- request / reply ----------
+// Any frame sent with request() carries a `ref`; the server answers {t:"ok", ref} or
+// {t:"error", ref, msg}. This is what drives loading/success/error states in the UI (ui.busy).
+let seq = 0;
+const pending = new Map(); // ref -> { res, rej, timer }
+
+export class RequestError extends Error {
+  constructor(msg, code) { super(msg); this.code = code; }
+}
+
+export function request(o, timeout = 8000) {
+  return new Promise((res, rej) => {
+    const ref = ++seq;
+    if (!out({ ...o, ref })) return rej(new RequestError("sem conexão", "offline"));
+    const timer = setTimeout(() => {
+      pending.delete(ref);
+      rej(new RequestError("o servidor não respondeu", "timeout"));
+    }, timeout);
+    pending.set(ref, { res, rej, timer });
+  });
+}
+
+function settle(ref, err, value) {
+  const p = pending.get(ref);
+  if (!p) return false;
+  pending.delete(ref);
+  clearTimeout(p.timer);
+  err ? p.rej(err) : p.res(value);
+  return true;
+}
+
+function failAll() {
+  for (const ref of [...pending.keys()]) settle(ref, new RequestError("conexão caiu", "offline"));
+}
 
 let autoJoined = false;
 
@@ -34,8 +71,10 @@ export function connect() {
   ws.onmessage = (e) => handle(JSON.parse(e.data));
   ws.onclose = () => {
     R.setConn("off");
+    failAll();
     clearInterval(pingTimer);
     clearTimeout(retryTimer);
+    if (S.loadingMore) { S.loadingMore = false; R.renderLoadMore(); }
     retryTimer = setTimeout(connect, Math.min(5000, 200 * 2 ** retry++));
   };
 }
@@ -46,6 +85,14 @@ const ping = () => out({ t: "ping", at: performance.now() });
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && ws && ws.readyState === 3) { clearTimeout(retryTimer); retry = 0; connect(); }
 });
+
+function setPresence(list) {
+  const before = new Set(S.online.keys());
+  S.online = new Map(list.map((o) => [o.u, new Set(o.d)]));
+  S.away = new Set(list.filter((o) => o.away).map((o) => o.u));
+  // someone who just went offline was "seen" now
+  for (const id of before) if (!S.online.has(id)) S.lastSeen.set(id, Date.now());
+}
 
 function handle(m) {
   switch (m.t) {
@@ -61,28 +108,36 @@ function handle(m) {
       S.token = m.token; store.set("teia.token", m.token);
       S.name = m.me.name; store.set("teia.name", m.me.name);
       S.users = new Map(m.users.map((u) => [u.id, u]));
+      S.lastSeen = new Map(m.users.filter((u) => u.lastSeen).map((u) => [u.id, u.lastSeen]));
       S.msgs = new Map(m.messages.map((x) => [x.id, x]));
       S.order = m.messages.map((x) => x.id);
-      S.online = new Map(m.online.map((o) => [o.u, new Set(o.d)]));
+      setPresence(m.online);
       S.hasMore = m.hasMore;
+      S.loadingMore = false;
+      S.loaded = true;
       R.renderAll();
       R.toBottom();
       R.setConn("on");
       R.renderMe();
-      R.renderOnline();
+      renderPeople();
+      reportActivity();
+      joined();
       ping(); clearInterval(pingTimer); pingTimer = setInterval(ping, 10_000);
-      if (autoJoined) { autoJoined = false; R.toast(`Entrou como ${m.me.name} · ${m.device.label}`); }
+      if (autoJoined) { autoJoined = false; R.toast(`Entrou como ${m.me.name} · ${m.device.label}`, "ok"); }
       break;
     }
     case "msg": {
       const x = m.msg;
       const stick = R.atBottom() || x.userId === S.me?.id;
       S.msgs.set(x.id, x);
+      // Their typing bubble turns into the message: drop it without an exit animation.
+      if (S.typers.has(x.userId)) {
+        clearTimeout(S.typers.get(x.userId));
+        S.typers.delete(x.userId);
+        R.renderTyping(true);
+      }
       R.append(x);
-      clearTimeout(S.typers.get(x.userId));
-      S.typers.delete(x.userId);
-      R.renderTyping();
-      if (stick) R.toBottom(); else E.jump.hidden = false;
+      if (stick) R.toBottom(true); else E.jump.hidden = false;
       if (document.hidden && x.userId !== S.me?.id) { S.unread++; R.updateTitle(); }
       break;
     }
@@ -108,24 +163,26 @@ function handle(m) {
       break;
     }
     case "user": {
-      S.users.set(m.user.id, m.user);
+      const isNew = S.loaded && !S.users.has(m.user.id);
+      S.users.set(m.user.id, { ...S.users.get(m.user.id), ...m.user });
       if (m.user.id === S.me?.id) { S.me = m.user; R.renderMe(); }
       R.refreshUser(m.user.id);
-      R.renderOnline();
+      renderPeople();
+      if (isNew && m.user.id !== S.me?.id) R.toast(`${m.user.name} entrou na teia 👋`);
       break;
     }
     case "device":
       S.devices.set(m.device.id, m.device);
       if (m.device.id === S.device?.id) { S.device = m.device; R.renderMe(); }
       R.refreshDevice(m.device.id);
-      R.renderOnline();
+      renderPeople();
       break;
     case "resync":
       ws.close(); // two identities were merged; reconnect for a fresh snapshot
       break;
     case "presence":
-      S.online = new Map(m.online.map((o) => [o.u, new Set(o.d)]));
-      R.renderOnline();
+      setPresence(m.online);
+      renderPeople();
       break;
     case "typing":
       clearTimeout(S.typers.get(m.userId));
@@ -135,8 +192,13 @@ function handle(m) {
     case "pong":
       R.setLatency(`${Math.max(1, Math.round(performance.now() - m.at))} ms`);
       break;
+    case "ok":
+      settle(m.ref, null, m);
+      break;
     case "error":
-      R.flashNote(m.msg);
+      // A reply to request(): the caller shows the error where it happened.
+      if (m.ref && settle(m.ref, new RequestError(m.msg, m.code))) break;
+      R.toast(m.msg, "error");
       break;
   }
 }

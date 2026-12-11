@@ -1,14 +1,20 @@
 // Interactions around the message list: hover toolbar (mouse), bottom sheet (touch),
-// jump to quoted message, infinite scroll, sidebar drawer.
+// long-press to copy, jump to quoted message, infinite scroll, sidebar drawer.
 import { E, S, isTouch, isCompact } from "./state.js";
-import { out } from "./socket.js";
+import { out, request } from "./socket.js";
 import { startReply, startEdit } from "./composer.js";
-import { flashNote, atBottom, toBottom } from "./render.js";
+import { atBottom, toBottom, renderLoadMore } from "./render.js";
+import { toast, copyText, leave } from "./ui.js";
+
+/** How long to hold a message to copy it. */
+const HOLD_MS = 1500;
+/** Finger/mouse may drift this much (px) before a hold counts as a scroll/drag instead. */
+const HOLD_SLOP = 10;
 
 // ---------- delete with confirm (no blocking dialogs) ----------
 function armDelete(btn, label, id) {
   if (btn.dataset.armed) {
-    out({ t: "delete", id });
+    request({ t: "delete", id }).catch((e) => toast(e.message, "error"));
     return true;
   }
   btn.dataset.armed = "1";
@@ -21,9 +27,18 @@ function armDelete(btn, label, id) {
 // ---------- jump ----------
 export function jumpTo(id) {
   const el = E.list.querySelector(`.msg[data-id="${id}"]`);
-  if (!el) return flashNote("mensagem antiga — role pra cima pra carregar");
+  if (!el) return toast("mensagem antiga — role pra cima pra carregar");
   el.scrollIntoView({ block: "center", behavior: "smooth" });
   el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+}
+
+// ---------- copy ----------
+async function copyMessage(id) {
+  const m = S.msgs.get(id);
+  if (!m || m.deletedAt) return false;
+  const ok = await copyText(m.text);
+  toast(ok ? "Mensagem copiada" : "não consegui copiar", ok ? "ok" : "error");
+  return ok;
 }
 
 // ---------- bottom sheet ----------
@@ -39,23 +54,66 @@ function openSheet(id) {
   const del = E.sheet.querySelector('[data-sheet="delete"]');
   delete del.dataset.armed;
   del.textContent = "🗑 Apagar";
+  E.sheet.classList.remove("leaving");
   E.sheet.hidden = false;
   navigator.vibrate?.(8);
 }
 
 function closeSheet() {
-  E.sheet.hidden = true;
   sheetId = null;
+  return leave(E.sheet);
 }
 
-async function copy(text) {
-  try { await navigator.clipboard.writeText(text); flashNote("copiado ✓"); E.typing.style.color = ""; }
-  catch {
-    // clipboard API needs https; fall back for plain http on the LAN
-    const t = Object.assign(document.createElement("textarea"), { value: text });
-    document.body.append(t); t.select(); document.execCommand("copy"); t.remove();
-    flashNote("copiado ✓"); E.typing.style.color = "";
+// ---------- long press → copy ----------
+// Visual: the bubble slowly sinks while held (progress), then pops when copied.
+// Clipboard writes need a user gesture on iOS/http; if the copy at the threshold fails,
+// it is retried on release (pointerup is a gesture).
+let hold = null;
+let swallowClick = false;
+
+function cancelHold() {
+  if (!hold) return;
+  clearTimeout(hold.timer);
+  hold.bubble.classList.remove("holding");
+  hold = null;
+}
+
+function onHoldStart(e) {
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  const bubble = e.target.closest(".bubble");
+  if (!bubble || e.target.closest("a, button, .quote")) return;
+  const id = +bubble.closest(".msg").dataset.id;
+  const m = S.msgs.get(id);
+  if (!m || m.deletedAt) return;
+  cancelHold();
+  const h = (hold = { bubble, id, x: e.clientX, y: e.clientY, fired: false, retry: false });
+  bubble.classList.add("holding");
+  h.timer = setTimeout(async () => {
+    if (hold !== h) return;
+    h.fired = true;
+    bubble.classList.remove("holding");
+    bubble.classList.remove("held"); void bubble.offsetWidth; bubble.classList.add("held");
+    bubble.addEventListener("animationend", () => bubble.classList.remove("held"), { once: true });
+    navigator.vibrate?.(12);
+    const ok = await copyText(m.text);
+    if (ok) toast("Mensagem copiada", "ok");
+    else h.retry = true; // try again on release, inside the gesture
+  }, HOLD_MS);
+}
+
+function onHoldMove(e) {
+  if (hold && !hold.fired && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > HOLD_SLOP) cancelHold();
+}
+
+function onHoldEnd() {
+  if (!hold) return;
+  const h = hold;
+  if (h.fired) {
+    swallowClick = true; // the click that follows the release must not open the sheet
+    setTimeout(() => (swallowClick = false), 400);
+    if (h.retry) copyMessage(h.id);
   }
+  cancelHold();
 }
 
 // ---------- drawer ----------
@@ -64,6 +122,7 @@ export const closeDrawer = () => document.body.classList.remove("drawer-open");
 
 export function initActions() {
   E.list.addEventListener("click", (e) => {
+    if (swallowClick) { swallowClick = false; return; }
     const msg = e.target.closest(".msg");
     if (!msg) return;
     const id = +msg.dataset.id;
@@ -80,31 +139,41 @@ export function initActions() {
       else if (act === "delete") armDelete(btn, "apagar?", id);
       return;
     }
-    if (isTouch() && !getSelection().toString()) openSheet(id);
+    // Only a tap on the bubble itself opens the actions — not the empty space beside it.
+    if (isTouch() && e.target.closest(".bubble") && !getSelection().toString()) openSheet(id);
   });
+
+  E.list.addEventListener("pointerdown", onHoldStart);
+  E.list.addEventListener("pointermove", onHoldMove, { passive: true });
+  E.list.addEventListener("pointerup", onHoldEnd);
+  E.list.addEventListener("pointercancel", cancelHold);
+  E.list.addEventListener("pointerleave", cancelHold);
+  // Android long-press opens the context menu; on touch the hold is ours.
+  E.list.addEventListener("contextmenu", (e) => { if (isTouch() && e.target.closest(".bubble")) e.preventDefault(); });
 
   E.sheet.addEventListener("click", (e) => {
     if (e.target.closest("[data-close-sheet]")) return closeSheet();
     const b = e.target.closest("[data-sheet]");
     if (!b || sheetId == null) return;
     const id = sheetId;
-    const m = S.msgs.get(id);
     switch (b.dataset.sheet) {
       case "reply": closeSheet(); startReply(id); break;
       case "edit": closeSheet(); startEdit(id); break;
-      case "copy": closeSheet(); copy(m?.text ?? ""); break;
+      case "copy": closeSheet(); copyMessage(id); break;
       case "delete": if (armDelete(b, "🗑 Toque de novo para apagar", id)) closeSheet(); break;
     }
   });
 
   // infinite scroll + "new messages" pill
   E.scroller.addEventListener("scroll", () => {
+    cancelHold();
     if (atBottom()) E.jump.hidden = true;
     if (E.scroller.scrollTop < 300 && S.hasMore && !S.loadingMore && S.order.length) {
       S.loadingMore = out({ t: "history", before: S.order[0] });
+      renderLoadMore();
     }
   }, { passive: true });
-  E.jump.onclick = toBottom;
+  E.jump.onclick = () => toBottom(true);
 
   // drawer
   document.querySelectorAll("[data-open-drawer]").forEach((b) => b.addEventListener("click", openDrawer));

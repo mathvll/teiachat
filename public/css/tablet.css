@@ -5,8 +5,10 @@
 .top { padding: 0 16px 0 10px; }
 
 .list { padding: 14px 0 10px; }
-.list, .composer > * { max-width: 820px; margin-inline: auto; }
+.list, .typing-row, .composer > * { max-width: 820px; margin-inline: auto; }
 .msg { padding: 2px 20px; }
+.typing-row { padding: 6px 20px 10px; }
+.sk-msgs { padding: 14px 20px; }
 .bubble { max-width: 68%; }
 
 .composer { padding: 4px 20px 16px; }

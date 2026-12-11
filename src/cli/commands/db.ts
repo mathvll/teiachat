@@ -6,9 +6,10 @@ import { basename, dirname, join, resolve } from "node:path";
 import { dbPath, loadConfig } from "../config";
 import { type Flags, interactive, opt, pc, printJson, sym, table } from "../ui";
 import { CLI } from "../../runtime";
+import { SCHEMA_VERSION } from "../../db";
 
-/** Must match SCHEMA_VERSION in src/db.ts. */
-export const EXPECTED_SCHEMA = 2;
+/** The schema this build writes (src/db.ts). */
+export const EXPECTED_SCHEMA = SCHEMA_VERSION;
 
 /** Backups live next to the database: <db dir>/backups (data/backups by default). */
 export const backupsDir = () => join(dirname(dbPath()), "backups");

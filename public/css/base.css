@@ -79,15 +79,7 @@ html:not(.no-anim) .composer, html:not(.no-anim) .bubble, html:not(.no-anim) tex
 .channel span { color: var(--muted); }
 .channel.active { background: var(--accent-soft); color: var(--accent); }
 .channel.active span { color: var(--accent); }
-.people { list-style: none; margin: 0; padding: 0; }
-.people li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: var(--radius-s); }
-.people li .avatar { width: 28px; height: 28px; font-size: 12px; position: relative; }
-.people li .avatar::after {
-  content: ""; position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border-radius: 50%;
-  background: var(--ok); border: 2px solid var(--surface);
-}
-.people li .you { margin-left: auto; font-size: 11px; color: var(--muted); }
-.people li .avatar::after { z-index: 1; }
+.people { list-style: none; margin: 0; padding: 0; position: relative; }
 .sb-foot { border-top: 1px solid var(--line); padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 .me-card { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: var(--radius); text-align: left; }
 .me-card:hover { background: var(--surface-2); }
@@ -100,7 +92,7 @@ html:not(.no-anim) .composer, html:not(.no-anim) .bubble, html:not(.no-anim) tex
    Mine (any of my devices) → right. Everyone else → left, with avatar + name. */
 .scroller { flex: 1; overflow-y: auto; overscroll-behavior: contain; }
 .list { padding: 12px 0 8px; }
-.load-more { text-align: center; color: var(--muted); font-size: 12px; padding: 8px; }
+.load-more { display: grid; place-items: center; height: 32px; color: var(--muted); }
 
 .day {
   display: flex; align-items: center; gap: 12px; margin: 16px 16px 6px;
@@ -181,7 +173,7 @@ html:not(.no-anim) .composer, html:not(.no-anim) .bubble, html:not(.no-anim) tex
 }
 
 /* ---------- composer ---------- */
-.composer { flex-shrink: 0; padding: 4px 16px 14px; background: var(--bg); }
+.composer { flex-shrink: 0; padding: 8px 16px 14px; background: var(--bg); }
 .ctx {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   margin-bottom: 6px; padding: 6px 6px 6px 12px; border-radius: var(--radius);
@@ -191,7 +183,6 @@ html:not(.no-anim) .composer, html:not(.no-anim) .bubble, html:not(.no-anim) tex
 .ctx b { color: var(--fg); }
 .ctx #ctxLabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ctx .icon-btn { height: 26px; min-width: 26px; font-size: 13px; }
-.typing { height: 18px; font-size: 12px; color: var(--muted); padding: 0 6px 2px; }
 .composer-row {
   display: flex; gap: 8px; align-items: flex-end; padding: 6px;
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-l);
@@ -212,22 +203,6 @@ textarea:focus-visible { outline: none; }
 .send:active { transform: scale(.92); }
 .send:disabled { opacity: .35; cursor: default; }
 
-/* ---------- name dialog ---------- */
-dialog {
-  border: 1px solid var(--line); border-radius: 20px; background: var(--surface); color: var(--fg);
-  padding: 24px; width: min(380px, 92vw); box-shadow: var(--shadow-l);
-}
-dialog::backdrop { background: var(--scrim); backdrop-filter: blur(4px); }
-dialog h2 { margin: 0 0 14px; font-size: 18px; }
-dialog input {
-  width: 100%; padding: 12px 14px; border-radius: 12px; font: inherit;
-  border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); outline: none;
-}
-dialog input:focus { border-color: var(--accent); }
-.primary {
-  margin-top: 12px; width: 100%; padding: 12px; border-radius: 12px;
-  background: var(--accent); color: var(--accent-fg); font-weight: 650;
-}
 
 /* ---------- bottom sheet (touch) ---------- */
 .sheet { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
@@ -236,7 +211,7 @@ dialog input:focus { border-color: var(--accent); }
   position: relative; width: min(520px, 100%); display: flex; flex-direction: column; gap: 2px;
   padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
   background: var(--surface); border-radius: 20px 20px 0 0; box-shadow: var(--shadow-l);
-  animation: up .25s var(--ease);
+  animation: up .32s var(--ease-out);
 }
 .sheet-card::before { content: ""; align-self: center; width: 38px; height: 4px; border-radius: 4px; background: var(--surface-3); margin: 2px 0 8px; }
 .sheet-preview {
@@ -245,44 +220,271 @@ dialog input:focus { border-color: var(--accent); }
   display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; white-space: pre-wrap;
 }
 .sheet-card button { text-align: left; padding: 14px; border-radius: var(--radius); font-size: 16px; }
+.sheet-card button small { font-size: 12px; margin-left: 6px; }
+.sheet.leaving .sheet-scrim { animation: fade-out var(--dur-out) var(--ease-in) forwards; }
+.sheet.leaving .sheet-card { animation: down var(--dur-out) var(--ease-in) forwards; }
 .sheet-card button:active { background: var(--surface-2); }
 .sheet-card button.danger { color: var(--danger); }
 .sheet-card .cancel { text-align: center; font-weight: 600; margin-top: 4px; background: var(--surface-2); }
 @keyframes up { from { transform: translateY(100%); } }
+@keyframes down { to { transform: translateY(100%); } }
 @keyframes fade { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
 
-/* ---------- profile / join dialog ---------- */
-.setup { display: flex; flex-direction: column; gap: 14px; }
-.setup h2 { margin: 0; }
+
+
+
+/* =====================================================================
+   Motion & loading components (shared by every screen)
+   ===================================================================== */
+
+/* ---------- the one loader: three bouncing dots (typing, buttons, history, photo) ---------- */
+.dots { display: inline-flex; align-items: center; gap: 4px; height: 1em; color: currentColor; }
+.dots i {
+  width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .35;
+  animation: dot 1.2s var(--ease) infinite;
+}
+.dots i:nth-child(2) { animation-delay: .16s; }
+.dots i:nth-child(3) { animation-delay: .32s; }
+@keyframes dot {
+  0%, 60%, 100% { transform: translateY(0); opacity: .35; }
+  30% { transform: translateY(-4px); opacity: .9; }
+}
+
+/* ---------- async states on any control: data-state = idle | loading | done | error ---------- */
+[data-state] { position: relative; }
+[data-state="loading"] > :not(.dots) { visibility: hidden; }
+[data-state="loading"] > .dots { position: absolute; inset: 0; margin: auto; justify-content: center; width: 100%; height: 100%; }
+[data-state]:not([data-state="loading"]) > .dots { display: none; }
+[data-state="loading"] { cursor: progress; }
+.avatar[data-state="loading"] { color: #fff !important; }
+.avatar[data-state="loading"]::before { content: ""; position: absolute; inset: 0; background: #0006; border-radius: inherit; }
+.avatar[data-state="loading"] > .dots { z-index: 1; color: #fff; }
+.primary[data-state="done"] .btn-label::before { content: "✓ "; }
+.primary[data-state="done"] { background: var(--ok); color: #fff; transition: background-color .2s; }
+.shake { animation: shake .4s var(--ease); }
+@keyframes shake { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
+
+/* ---------- skeletons (first load only) ---------- */
+.sk {
+  display: block; border-radius: 8px; color: transparent !important;
+  background: linear-gradient(90deg, var(--skeleton) 25%, var(--skeleton-hi) 45%, var(--skeleton) 65%) 0 0 / 300% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+.avatar.sk { background-image: linear-gradient(90deg, var(--skeleton) 25%, var(--skeleton-hi) 45%, var(--skeleton) 65%); background-size: 300% 100%; text-shadow: none; }
+.sk-line { height: 11px; border-radius: 6px; margin: 3px 0; }
+.sk-line.sm { height: 9px; }
+.sk-circle { width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0; }
+.sk-circle.hide { visibility: hidden; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+.sk-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; }
+.sk-lines { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.sk-msgs { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; }
+.sk-msg { display: flex; align-items: flex-end; gap: 8px; }
+.sk-msg.mine { justify-content: flex-end; }
+.sk-bubble { height: 36px; border-radius: 18px; }
+.sk-bubble.tall { height: 56px; }
+.sk-msgs .sk-msg:nth-child(n+4) .sk { animation-delay: .1s; }
+.list.reveal { animation: fade .35s var(--ease-out); }
+
+/* ---------- new message: iMessage-like entrance ----------
+   Incoming bubbles grow out of the bottom-left (where the avatar is); mine rise from the composer. */
+.msg.enter .bubble { animation: bubble-in var(--dur-in) var(--spring) both; transform-origin: 0 100%; }
+.msg.mine.enter .bubble { animation-name: bubble-in-mine; transform-origin: 100% 100%; }
+.msg.enter > .avatar { animation: fade .25s var(--ease-out) both; }
+@keyframes bubble-in { from { opacity: 0; transform: translateY(10px) scale(.82); } 40% { opacity: 1; } }
+@keyframes bubble-in-mine { from { opacity: 0; transform: translateY(28px) scale(.9); } 35% { opacity: 1; } }
+
+/* ---------- typing bubble (after the last message) ---------- */
+.typing-row {
+  display: flex; align-items: flex-end; gap: 8px; padding: 6px 16px 10px;
+  transform-origin: 16px 100%;
+  animation: typing-in .38s var(--spring) both;
+}
+.typing-row.leaving { animation: typing-out var(--dur-out) var(--ease-in) forwards; }
+@keyframes typing-in { from { opacity: 0; transform: translateY(8px) scale(.6); } }
+@keyframes typing-out { to { opacity: 0; transform: scale(.7); } }
+.typing-avatars { display: flex; }
+.typing-avatars .avatar { width: 28px; height: 28px; font-size: 12px; border: 2px solid var(--bg); }
+.typing-avatars .avatar + .avatar { margin-left: -12px; }
+.typing-bubble {
+  display: grid; place-items: center; height: 36px; padding: 0 14px; border-radius: 18px 18px 18px 6px;
+  background: var(--bubble-in); border: 1px solid var(--line); color: var(--muted);
+}
+.typing-bubble .dots i { width: 7px; height: 7px; }
+.typing-name { font-size: 11.5px; color: var(--muted); padding-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- reply button on other people's bubbles (top-right corner, inside) ---------- */
+.msg.can-reply .bubble { padding-right: 38px; }
+.reply-btn {
+  position: absolute; top: 5px; right: 5px; z-index: 1;
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  color: var(--muted); background: color-mix(in srgb, var(--fg) 5%, transparent);
+  transition: transform .15s var(--ease), color .15s, opacity .18s var(--ease), background-color .15s;
+}
+.reply-btn svg { width: 14px; height: 14px; }
+.reply-btn::before { content: ""; position: absolute; inset: -8px; } /* bigger touch target */
+.reply-btn:hover { color: var(--accent); background: var(--accent-soft); }
+.reply-btn:active { transform: scale(.86); color: var(--accent); }
+/* mouse: show on hover; touch: always there, but quiet */
+@media (hover: hover) and (pointer: fine) {
+  .reply-btn { opacity: 0; transform: scale(.85); }
+  .msg:hover .reply-btn, .reply-btn:focus-visible { opacity: 1; transform: none; }
+}
+@media (hover: none), (pointer: coarse) {
+  .reply-btn { opacity: .85; }
+  /* the hold-to-copy gesture is ours: no iOS text selection / callout on bubbles */
+  .bubble { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+}
+
+/* ---------- hold to copy ---------- */
+.bubble { transition: transform .25s var(--ease-out); }
+.bubble.holding { transform: scale(.955); transition: transform 1.5s cubic-bezier(.25, 0, .3, 1) .12s; }
+.bubble.held { animation: held .45s var(--spring); }
+@keyframes held { 0% { transform: scale(.955); } 100% { transform: none; } }
+
+/* ---------- people list (sidebar) ---------- */
+.sb-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sb-count { font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--muted); }
+
+.people li {
+  display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: var(--radius-s);
+  transition: transform .38s var(--ease-out), opacity .3s var(--ease), background-color .15s;
+}
+.people li.enter { animation: row-in .4s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 40ms); }
+@keyframes row-in { from { opacity: 0; transform: translateY(-6px); } }
+.people li .avatar { width: 30px; height: 30px; font-size: 12px; position: relative; overflow: visible; }
+/* status dot on the avatar: green online, amber away, hollow grey offline */
+.people li .avatar::after {
+  content: ""; position: absolute; right: -2px; bottom: -2px; z-index: 1;
+  width: 10px; height: 10px; border-radius: 50%; box-sizing: border-box;
+  background: var(--ok); border: 2px solid var(--surface);
+  transition: background-color .3s var(--ease), box-shadow .3s var(--ease);
+}
+.people li[data-status="away"] .avatar::after { background: var(--away); }
+.people li[data-status="offline"] .avatar::after { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--offline); }
+.people li[data-status="offline"] .avatar { filter: grayscale(.6); opacity: .7; transition: filter .3s, opacity .3s; }
+.people li[data-status="offline"] .nm { color: var(--fg-2); }
+.people li .who { flex: 1; display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.people li .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.people li .who small { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.people li.noted .who small { color: var(--fg-2); }
+.people li .devs { display: inline-flex; gap: 3px; color: var(--muted); flex-shrink: 0; }
+.people li .devs svg { width: 13px; height: 13px; }
+.people-more {
+  display: block; width: calc(100% - 12px); margin: 6px 6px 2px; padding: 7px 10px; border-radius: var(--radius-s);
+  color: var(--accent); font-size: 12.5px; font-weight: 600; text-align: left;
+}
+.people-more:hover { background: var(--accent-soft); }
+
+/* ---------- toast ---------- */
+.toast {
+  position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top)); z-index: 60;
+  max-width: min(92vw, 420px); padding: 9px 16px; border-radius: 999px;
+  background: var(--fg); color: var(--bg); font-size: 13.5px; font-weight: 550; text-align: center;
+  box-shadow: var(--shadow-l); translate: -50% 0;
+  animation: toast-in .45s var(--spring) both;
+}
+.toast.ok::before { content: "✓"; margin-right: 6px; color: var(--ok); }
+.toast.error { background: var(--danger); color: #fff; }
+.toast.leaving { animation: toast-out var(--dur-out) var(--ease-in) forwards; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-14px) scale(.92); } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(-10px) scale(.96); } }
+
+/* ---------- modal (profile / join) ---------- */
+dialog.modal {
+  border: 1px solid var(--line); border-radius: 22px; background: var(--surface); color: var(--fg);
+  padding: 0; width: min(400px, calc(100vw - 32px)); max-height: calc(100dvh - 32px);
+  box-shadow: var(--shadow-l); overflow: hidden; outline: none;
+}
+dialog.modal[open] { display: flex; flex-direction: column; animation: modal-in .4s var(--spring) both; }
+dialog.modal::backdrop { background: var(--scrim); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: fade .25s var(--ease-out); }
+dialog.modal.leaving { animation: modal-out var(--dur-out) var(--ease-in) forwards; }
+dialog.modal.leaving::backdrop { animation: fade-out var(--dur-out) var(--ease-in) forwards; }
+@keyframes modal-in { from { opacity: 0; transform: translateY(12px) scale(.96); } }
+@keyframes modal-out { to { opacity: 0; transform: translateY(8px) scale(.97); } }
+
+.setup { display: flex; flex-direction: column; min-height: 0; flex: 1; margin: 0; }
+.modal-head { display: flex; align-items: center; gap: 8px; padding: 18px 14px 6px 22px; }
+.modal-head h2 { margin: 0; flex: 1; font-size: 19px; font-weight: 700; letter-spacing: -.01em; }
+.modal-x { min-width: 34px; height: 34px; border-radius: 50%; background: var(--surface-2); color: var(--fg-2); }
+.modal-x:hover { background: var(--surface-3); }
+.modal-x:active { transform: scale(.92); }
+.modal-body { display: flex; flex-direction: column; gap: 16px; padding: 10px 22px 6px; overflow-y: auto; overscroll-behavior: contain; }
+.modal-foot { padding: 14px 22px 20px; }
+
 .ts-badge {
-  display: block; padding: 8px 10px; border-radius: 10px;
-  background: var(--accent-soft); color: var(--fg-2); font-size: 12.5px; line-height: 1.35;
+  display: block; padding: 9px 12px; border-radius: 12px;
+  background: var(--accent-soft); color: var(--fg-2); font-size: 12.5px; line-height: 1.4;
 }
 .ts-badge b { color: var(--fg); }
-.pick { display: flex; align-items: center; gap: 14px; }
-.avatar.big { width: 64px; height: 64px; font-size: 26px; cursor: pointer; position: relative; }
+
+.pick { display: flex; align-items: center; gap: 16px; }
+.avatar.big {
+  width: 72px; height: 72px; font-size: 28px; cursor: pointer; position: relative; overflow: visible;
+  box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent-soft);
+  transition: transform .2s var(--ease), box-shadow .2s;
+}
+.avatar.big:hover { box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px color-mix(in srgb, var(--accent) 45%, transparent); }
+.avatar.big:active { transform: scale(.96); }
 .avatar.big::after {
-  content: "✎"; position: absolute; right: -2px; bottom: -2px; width: 22px; height: 22px; border-radius: 50%;
-  display: grid; place-items: center; font-size: 11px; color: var(--fg); text-shadow: none;
-  background: var(--surface); border: 1px solid var(--line);
+  content: ""; position: absolute; right: -3px; bottom: -3px; width: 26px; height: 26px; border-radius: 50%;
+  border: 2px solid var(--surface);
+  background: var(--accent) center / 14px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='white' d='M9.2 4.5 8 6H5.5A2.5 2.5 0 0 0 3 8.5v9A2.5 2.5 0 0 0 5.5 20h13a2.5 2.5 0 0 0 2.5-2.5v-9A2.5 2.5 0 0 0 18.5 6H16l-1.2-1.5a1.5 1.5 0 0 0-1.17-.5h-3.26a1.5 1.5 0 0 0-1.17.5ZM12 9a4 4 0 1 1 0 8 4 4 0 0 1 0-8Zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z'/%3E%3C/svg%3E");
 }
-.pick-actions { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; font-size: 13px; }
-.link { color: var(--accent); font-weight: 550; }
-.link.muted { color: var(--muted); font-weight: 450; }
-.field { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--muted); font-weight: 550; }
-.field .hint { font-weight: 400; font-size: 11.5px; margin-top: -4px; }
-.setup .primary { margin-top: 4px; }
-
-/* online people: device chips */
-.people li .devs { display: inline-flex; gap: 3px; margin-left: 2px; color: var(--muted); }
-.people li .devs svg { width: 13px; height: 13px; }
-.people li .who { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
-.people li .who small { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-.toast {
-  position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 60;
-  padding: 9px 14px; border-radius: 12px; background: var(--fg); color: var(--bg);
-  font-size: 13px; box-shadow: var(--shadow-l); animation: fade .2s var(--ease);
+.avatar.big[data-state="loading"]::after { display: none; }
+.pick-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill {
+  height: 32px; padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  background: var(--accent-soft); color: var(--accent); transition: background-color .15s, transform .12s;
 }
-.people li .who { flex: 1; }
-.people li .you { margin-left: 0; }
+.pill:hover { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
+.pill:active { transform: scale(.96); }
+.pill.ghost { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.pill.ghost:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, transparent); }
+
+.field { display: flex; flex-direction: column; gap: 6px; position: relative; }
+.field-label { font-size: 12.5px; font-weight: 600; color: var(--fg-2); display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+.field .hint { font-weight: 400; font-size: 11.5px; color: var(--muted); }
+.field input {
+  width: 100%; height: 46px; padding: 0 14px; border-radius: 12px; font: inherit; font-size: 15px;
+  border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); outline: none;
+  transition: border-color .15s, box-shadow .15s, background-color .15s;
+}
+.field input::placeholder { color: var(--muted); }
+.field input:focus { border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 16%, transparent); }
+.input-wrap { position: relative; display: block; }
+.input-wrap input { padding-right: 40px; }
+.input-clear {
+  position: absolute; right: 8px; top: 50%; translate: 0 -50%; width: 26px; height: 26px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 11px; color: var(--muted); background: var(--surface-3);
+}
+.input-clear:hover { color: var(--fg); }
+.counter { position: absolute; right: 2px; top: 0; font-size: 11px; color: var(--muted); }
+
+.primary {
+  width: 100%; height: 48px; border-radius: 14px;
+  background: var(--accent); color: var(--accent-fg); font-weight: 650; font-size: 15.5px;
+  transition: opacity .2s var(--ease), transform .12s var(--ease), background-color .2s;
+}
+.primary:not(:disabled):active { transform: scale(.98); }
+.primary:disabled { opacity: .4; cursor: default; }
+.primary[data-state="loading"]:disabled, .primary[data-state="done"]:disabled { opacity: 1; }
+
+/* ---------- send button ---------- */
+.send[data-state="loading"] { opacity: 1; }
+.send .dots i { width: 4px; height: 4px; }
+
+/* ---------- touch: never zoom into fields ----------
+   iOS zooms the page when a focused field's text is under 16px. Keep every field at 16px+ on touch. */
+@media (hover: none), (pointer: coarse) {
+  input, textarea, select, .field input { font-size: 16px; }
+}
+
+/* ---------- reduced motion: keep fades, drop movement ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  .sk { animation: none; }
+  .dots i { animation: none; opacity: .6; }
+}

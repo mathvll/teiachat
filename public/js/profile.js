@@ -1,20 +1,56 @@
-// Join / profile dialog: name, optional photo, device name.
+// Join / profile dialog: name, optional photo, "recado" (note), device name.
 // On a tailnet everything comes pre-filled from Tailscale — the user just confirms.
-import { E, S, guessDevice } from "./state.js";
-import { paintAvatar, toast } from "./render.js";
-import { out } from "./socket.js";
+//
+// Join mode: required, can't be dismissed, the button is enabled as soon as there is a name.
+// Edit mode: closes with ✕, Esc or a tap outside; "Salvar" is enabled only when something
+// changed. Saving shows the shared loader, then ✓, then the dialog closes by itself.
+import { E, S, guessDevice, isTouch } from "./state.js";
+import { paintAvatar } from "./render.js";
+import { request } from "./socket.js";
+import { busy, setState, toast, reducedMotion } from "./ui.js";
+
+const MAX_NOTE = 80;
 
 let mode = "join";
 let onJoin = null;
 let base = null;       // avatar shown when the user doesn't pick one (Tailscale photo or current)
 let picked;            // undefined = untouched · data URL = new photo · null = removed
 let colorSeed = "#7c3aed";
+let initial = { name: "", note: "", device: "" };
+let saving = false;
 
 const currentAvatar = () => (picked !== undefined ? picked : base);
+const val = (el) => el.value.trim();
+const noteField = () => E.noteInput.closest(".field");
 
 function preview() {
-  paintAvatar(E.avatarPreview, { name: E.nameInput.value.trim() || "?", color: colorSeed, avatar: currentAvatar() });
+  paintAvatar(E.avatarPreview, { name: val(E.nameInput) || "?", color: colorSeed, avatar: currentAvatar() });
   E.avatarRemove.hidden = !currentAvatar();
+}
+
+/** What would be sent if saved now (edit mode). Empty object = nothing changed. */
+function patch() {
+  const p = {};
+  const name = val(E.nameInput).slice(0, 32);
+  const note = val(E.noteInput).slice(0, MAX_NOTE);
+  const device = val(E.deviceInput).slice(0, 32);
+  if (name && name !== initial.name) p.name = name;
+  if (note !== initial.note) p.note = note;
+  if (device && device !== initial.device) p.device = device; // empty = keep the current label
+  if (picked !== undefined && picked !== base) p.avatar = picked;
+  return p;
+}
+
+/** Enable/disable the main button and refresh the small helpers (counter, clear button). */
+function sync() {
+  const hasName = !!val(E.nameInput);
+  const dirty = mode === "join" || Object.keys(patch()).length > 0;
+  E.profileSubmit.disabled = saving || !hasName || !dirty;
+  E.profileSubmit.title = !hasName ? "Digite um nome" : !dirty ? "Nada mudou" : "";
+
+  const n = E.noteInput.value.length;
+  E.noteClear.hidden = !n;
+  E.noteCount.textContent = n >= MAX_NOTE - 20 ? `${n}/${MAX_NOTE}` : "";
 }
 
 function badge(html) {
@@ -24,6 +60,42 @@ function badge(html) {
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+function setLabel(text) {
+  E.profileSubmit.querySelector(".btn-label").textContent = text;
+}
+
+function open() {
+  saving = false;
+  setState(E.profileSubmit, "idle");
+  E.profileDlg.classList.remove("leaving");
+  E.profileDlg.dataset.mode = mode;
+  E.profileClose.hidden = mode === "join";
+  noteField().hidden = mode === "join"; // keep the first screen short
+  preview();
+  sync();
+  if (!E.profileDlg.open) E.profileDlg.showModal();
+  // Don't pop the keyboard on phones when just opening the profile.
+  if (mode === "join" && !isTouch()) { E.nameInput.focus(); E.nameInput.select(); }
+  else E.profileDlg.focus();
+}
+
+/** Close with the exit animation. */
+export function closeProfile() {
+  const dlg = E.profileDlg;
+  if (!dlg.open || dlg.classList.contains("leaving")) return;
+  if (reducedMotion()) return dlg.close();
+  dlg.classList.add("leaving");
+  const anims = dlg.getAnimations?.({ subtree: true }) ?? [];
+  Promise.race([
+    Promise.all(anims.map((a) => a.finished.catch(() => {}))),
+    new Promise((r) => setTimeout(r, 400)),
+  ]).then(() => {
+    if (!dlg.classList.contains("leaving")) return;
+    dlg.classList.remove("leaving");
+    dlg.close();
+  });
+}
+
 export function openJoin(intro, cb) {
   mode = "join";
   onJoin = cb;
@@ -32,14 +104,21 @@ export function openJoin(intro, cb) {
   base = t?.picture ?? null;
   colorSeed = "#7c3aed";
   E.profileTitle.textContent = "Bem-vindo ao teiachat";
-  E.profileSubmit.textContent = "Entrar";
+  setLabel("Entrar");
   E.nameInput.value = t?.displayName || S.name || "";
   E.deviceInput.value = t?.host || guessDevice().label;
+  E.noteInput.value = "";
   badge(t ? `🔒 Reconhecido pela Tailscale: <b>${esc(t.login ?? "dispositivo compartilhado")}</b> · ${esc(t.host)}` : "");
-  preview();
-  E.profileDlg.showModal();
-  E.nameInput.focus();
-  E.nameInput.select();
+  open();
+}
+
+/** The server accepted the join: close the dialog if it's still waiting. */
+export function joined() {
+  if (mode === "join" && E.profileDlg.open) {
+    saving = false;
+    setState(E.profileSubmit, "done");
+    closeProfile();
+  }
 }
 
 export function openEdit() {
@@ -48,14 +127,15 @@ export function openEdit() {
   picked = undefined;
   base = S.me.avatar;
   colorSeed = S.me.color;
+  initial = { name: S.me.name, note: S.me.note ?? "", device: S.device?.label ?? "" };
   E.profileTitle.textContent = "Seu perfil";
-  E.profileSubmit.textContent = "Salvar";
-  E.nameInput.value = S.me.name;
-  E.deviceInput.value = S.device?.label ?? "";
+  setLabel("Salvar");
+  E.nameInput.value = initial.name;
+  E.noteInput.value = initial.note;
+  E.deviceInput.value = initial.device;
   badge(S.tailnetLinked ? "🔒 Conta Tailscale vinculada — seus outros dispositivos na tailnet entram como você." : "");
-  preview();
   document.body.classList.remove("drawer-open");
-  E.profileDlg.showModal();
+  open();
 }
 
 /** Square-crop and shrink to 160px so it travels cheaply over the socket. */
@@ -70,41 +150,75 @@ async function shrink(file) {
   return url;
 }
 
+async function save() {
+  const name = val(E.nameInput).slice(0, 32);
+  if (!name || saving) return;
+
+  if (mode === "join") {
+    const device = val(E.deviceInput).slice(0, 32);
+    const g = guessDevice();
+    const hello = { name, device: device || g.label, os: S.intro?.tailnet?.os || g.os };
+    if (picked !== undefined) hello.avatar = picked;
+    S.name = name;
+    try { localStorage.setItem("teia.name", name); } catch {}
+    saving = true;
+    sync();
+    setState(E.profileSubmit, "loading"); // until "welcome" arrives → joined()
+    onJoin?.(hello);
+    return;
+  }
+
+  const p = patch();
+  if (!Object.keys(p).length) return closeProfile();
+  saving = true;
+  sync();
+  try {
+    await busy(E.profileSubmit, request({ t: "profile", ...p }), { delay: 120, doneMs: 900 });
+    if (p.name) { S.name = p.name; try { localStorage.setItem("teia.name", p.name); } catch {} }
+    setTimeout(closeProfile, 420); // let the ✓ register
+  } catch (e) {
+    toast(e.message || "não deu pra salvar", "error");
+  } finally {
+    saving = false;
+    sync();
+  }
+}
+
 export function initProfile() {
   const choose = () => E.avatarFile.click();
   E.avatarPreview.addEventListener("click", choose);
   E.avatarChoose.addEventListener("click", choose);
-  E.avatarRemove.addEventListener("click", () => { picked = null; preview(); });
-  E.nameInput.addEventListener("input", preview);
+  E.avatarRemove.addEventListener("click", () => { picked = null; preview(); sync(); });
   E.avatarFile.addEventListener("change", async () => {
     const f = E.avatarFile.files?.[0];
     E.avatarFile.value = "";
     if (!f) return;
-    try { picked = await shrink(f); preview(); }
-    catch { toast("não consegui ler essa imagem"); }
+    try {
+      picked = await busy(E.avatarPreview, () => shrink(f), { delay: 80, doneMs: 0 });
+      preview();
+      sync();
+    } catch { toast("não consegui ler essa imagem", "error"); }
+  });
+  for (const el of [E.nameInput, E.noteInput, E.deviceInput]) el.addEventListener("input", sync);
+  E.nameInput.addEventListener("input", preview);
+  E.noteClear.addEventListener("click", () => { E.noteInput.value = ""; sync(); E.noteInput.focus(); });
+
+  E.profileClose.addEventListener("click", closeProfile);
+  // Esc: joining is required; editing closes (animated).
+  E.profileDlg.addEventListener("cancel", (e) => {
+    e.preventDefault();
+    if (mode === "edit") closeProfile();
+  });
+  // Tap on the backdrop (outside the card) closes in edit mode.
+  E.profileDlg.addEventListener("click", (e) => {
+    if (mode !== "edit" || e.target !== E.profileDlg) return;
+    const r = E.profileDlg.getBoundingClientRect();
+    const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    if (!inside) closeProfile();
   });
 
-  // Joining is required; editing can be dismissed with Esc.
-  E.profileDlg.addEventListener("cancel", (e) => { if (mode === "join") e.preventDefault(); });
-
-  E.profileForm.addEventListener("submit", () => {
-    const name = E.nameInput.value.trim().slice(0, 32);
-    const device = E.deviceInput.value.trim().slice(0, 32);
-    if (!name) return;
-    S.name = name;
-    try { localStorage.setItem("teia.name", name); } catch {}
-
-    if (mode === "join") {
-      const g = guessDevice();
-      const hello = { name, device: device || g.label, os: S.intro?.tailnet?.os || g.os };
-      if (picked !== undefined) hello.avatar = picked;
-      onJoin?.(hello);
-      return;
-    }
-    const patch = {};
-    if (name !== S.me.name) patch.name = name;
-    if (device && device !== S.device?.label) patch.device = device;
-    if (picked !== undefined) patch.avatar = picked;
-    if (Object.keys(patch).length) out({ t: "profile", ...patch });
+  E.profileForm.addEventListener("submit", (e) => {
+    e.preventDefault(); // we close it ourselves, after the server answers
+    save();
   });
 }
