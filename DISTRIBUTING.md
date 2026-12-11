@@ -72,6 +72,10 @@ git tag v0.5.0
 git push origin main --tags             # the tag triggers .github/workflows/release.yml
 ```
 
+Between releases `main` carries the next version with a `-dev` suffix (e.g. `0.6.0-dev`), so a local build is never
+mistaken for a published one. `--bump` finishes it: `0.6.0-dev --bump minor` → `0.6.0` (and `--bump patch` →
+`0.6.0` too). After tagging, set the next `-dev` version in `package.json` and `src/version.ts`.
+
 The workflow refuses to run while `.publish-lock` exists or the owner placeholder is still present. It checks that
 the tag matches `package.json`, runs typecheck + tests, builds all five targets, generates `SHA256SUMS`, the brew
 formula and the scoop manifest, creates the GitHub Release with everything attached, and updates the tap.

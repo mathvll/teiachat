@@ -19,13 +19,18 @@ export const TARGETS: Target[] = [
 
 export type Bump = "patch" | "minor" | "major";
 
+/**
+ * Next version, SemVer/npm style. From a pre-release (e.g. "0.6.0-dev", what `main` carries between releases)
+ * a bump that the pre-release already points at just drops the suffix: 0.6.0-dev --bump minor → 0.6.0.
+ */
 export function bumpVersion(v: string, kind: Bump): string {
-  const m = v.match(/^(\d+)\.(\d+)\.(\d+)/);
+  const m = v.match(/^(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?$/);
   if (!m) throw new Error(`versão inválida: ${v}`);
   let [maj, min, pat] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  if (kind === "major") { maj++; min = 0; pat = 0; }
-  else if (kind === "minor") { min++; pat = 0; }
-  else pat++;
+  const pre = !!m[4];
+  if (kind === "major") { if (!(pre && min === 0 && pat === 0)) maj++; min = 0; pat = 0; }
+  else if (kind === "minor") { if (!(pre && pat === 0)) min++; pat = 0; }
+  else if (!pre) pat++;
   return `${maj}.${min}.${pat}`;
 }
 
