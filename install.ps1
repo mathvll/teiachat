@@ -14,7 +14,8 @@ $Dir     = if ($env:TEIACHAT_INSTALL_DIR) { $env:TEIACHAT_INSTALL_DIR } else { J
 $Asset   = 'teiachat-windows-x64.zip'
 
 function Ok($m)  { Write-Host "  [ok] $m" -ForegroundColor Green }
-function Die($m) { Write-Host "  [x] $m" -ForegroundColor Red; exit 1 }
+# throw, not exit: through `irm | iex`, exit would close the person's PowerShell window before they read the error
+function Die($m) { throw "teiachat: $m" }
 
 function Remove-FromUserPath($p) {
   $cur = [Environment]::GetEnvironmentVariable('Path', 'User')
@@ -22,7 +23,9 @@ function Remove-FromUserPath($p) {
 }
 
 if ($Uninstall -or $env:TEIACHAT_UNINSTALL) {
-  Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $Dir 'teiachat.exe')
+  $Exe = Join-Path $Dir 'teiachat.exe'
+  Remove-Item -Force -ErrorAction SilentlyContinue $Exe, "$Exe.old"
+  if (Test-Path $Exe) { Die 'o teiachat esta rodando - pare antes com: teiachat stop' }
   Remove-FromUserPath $Dir
   Ok "removido de $Dir (seus dados em data\ ficam onde voce rodou o teiachat)"
   return
@@ -52,7 +55,11 @@ try {
   Expand-Archive -Force (Join-Path $Tmp $Asset) $Tmp
   New-Item -ItemType Directory -Force $Dir | Out-Null
   $Exe = Join-Path $Dir 'teiachat.exe'
+  # Windows can't overwrite a running .exe, but it can rename it: updating works with teiachat open
+  Remove-Item -Force -ErrorAction SilentlyContinue "$Exe.old"
+  if (Test-Path $Exe) { Move-Item -Force $Exe "$Exe.old" }
   Copy-Item -Force (Join-Path $Tmp 'teiachat.exe') $Exe
+  Remove-Item -Force -ErrorAction SilentlyContinue "$Exe.old"
   Unblock-File $Exe
 
   $cur = [Environment]::GetEnvironmentVariable('Path', 'User')

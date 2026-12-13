@@ -82,6 +82,12 @@ formula and the scoop manifest, creates the GitHub Release with everything attac
 
 For Scoop, copy `teiachat.json` from the release into the bucket repo (or let `autoupdate` handle it).
 
+### Test versions (release candidates)
+
+A tag with a suffix (`v0.6.0-rc.1`, with the same version in `package.json` and `src/version.ts`) publishes a
+GitHub **pre-release**: the installers, Homebrew and "latest" ignore it. Install it by asking for the version:
+`TEIACHAT_VERSION=0.6.0-rc.1` (see the README).
+
 ## Local builds
 
 ```bash

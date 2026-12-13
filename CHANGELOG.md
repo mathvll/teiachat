@@ -54,6 +54,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   command line. teiachat now always asks for the command-line mode (the identity part also affected 0.5.0).
 - Starting before Tailscale is connected (login, reboot) no longer leaves identity and HTTPS off until a restart:
   teiachat keeps asking and turns them on as soon as Tailscale answers.
+- Windows: `teiachat stop` stops the server; the installer can update teiachat while it runs and no longer closes
+  the PowerShell window when something fails. The README has commands that work in PowerShell and cmd.
+
+### Tests
+- CI runs on Linux, macOS and Windows, and installs the real download with the real installer on each one, starts
+  it, exchanges messages, makes a backup, stops and uninstalls (`scripts/smoke.ts`).
 
 ## [0.5.0] — 2026-12-11
 

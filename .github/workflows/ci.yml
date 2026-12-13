@@ -1,16 +1,79 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, "feat/**"]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun test
-      - run: bun run build
+
+  # The real thing: build the download, install it with the real installer, use it, uninstall it.
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: linux }
+          - { os: ubuntu-24.04-arm, target: linux-arm }
+          - { os: macos-latest, target: mac }
+          - { os: windows-latest, target: windows }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      TEIACHAT_BASE_URL: http://127.0.0.1:8099
+      TEIACHAT_INSTALL_DIR: ${{ github.workspace }}/installed
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun src/cli/index.ts release ${{ matrix.target }} --plain
+
+      - name: Install, use, uninstall (macOS/Linux)
+        if: runner.os != 'Windows'
+        run: |
+          V=$(jq -r .version package.json)
+          bun scripts/serve-release.ts "$V" 8099 & SRV=$!
+          sleep 2
+          cat install.sh | sh
+          bun scripts/smoke.ts "$TEIACHAT_INSTALL_DIR/teiachat" "$V"
+          cat install.sh | sh   # updating over an existing install
+          cat install.sh | sh -s -- --uninstall
+          test ! -e "$TEIACHAT_INSTALL_DIR/teiachat"
+          kill $SRV
+
+      # Windows PowerShell 5.1, the one that comes with Windows 10/11, and the same `iex` way as the README.
+      - name: Install, use, uninstall (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $V = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $srv = Start-Process bun -ArgumentList "scripts/serve-release.ts", $V, "8099" -PassThru -NoNewWindow
+          Start-Sleep 3
+          $exe = Join-Path $env:TEIACHAT_INSTALL_DIR 'teiachat.exe'
+          irm "$env:TEIACHAT_BASE_URL/install.ps1" | iex
+          bun scripts/smoke.ts $exe $V
+          if ($LASTEXITCODE) { exit 1 }
+          # updating while it runs
+          $run = Start-Process $exe -ArgumentList 'start', '--plain', '--host', 'local', '--port', '7872' -WorkingDirectory $env:RUNNER_TEMP -PassThru -NoNewWindow
+          Start-Sleep 3
+          irm "$env:TEIACHAT_BASE_URL/install.ps1" | iex
+          & $exe stop --port 7872
+          if ($LASTEXITCODE) { exit 1 }
+          & ([scriptblock]::Create((irm "$env:TEIACHAT_BASE_URL/install.ps1"))) -Uninstall
+          if (Test-Path $exe) { throw 'teiachat.exe ainda existe' }
+          Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue

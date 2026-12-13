@@ -64,6 +64,12 @@ curl -fsSL https://raw.githubusercontent.com/mathvll/teiachat/main/install.sh | 
 irm https://raw.githubusercontent.com/mathvll/teiachat/main/install.ps1 | iex
 ```
 
+**Windows 10/11 (Prompt de Comando)**
+
+```bat
+powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/mathvll/teiachat/main/install.ps1 | iex"
+```
+
 O instalador detecta sistema e arquitetura, confere o SHA256 e, no macOS, libera o binário no Gatekeeper.
 
 **Download manual:** baixe o arquivo do seu sistema em
@@ -89,8 +95,24 @@ O instalador detecta sistema e arquitetura, confere o SHA256 e, no macOS, libera
 | `TEIACHAT_INSTALL_DIR=~/bin` | muda a pasta de instalação (padrão: `~/.local/bin`; no Windows, `%LOCALAPPDATA%\teiachat\bin`) |
 | `--uninstall` / `-Uninstall` | remove o binário (seus dados ficam onde estão) |
 
+Para instalar uma versão específica, inclusive de teste:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mathvll/teiachat/main/install.sh | TEIACHAT_VERSION=0.5.0 sh
+```
+
+```powershell
+$env:TEIACHAT_VERSION = '0.5.0'; irm https://raw.githubusercontent.com/mathvll/teiachat/main/install.ps1 | iex
+```
+
+Para desinstalar:
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/mathvll/teiachat/main/install.sh | sh -s -- --uninstall
+```
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/mathvll/teiachat/main/install.ps1))) -Uninstall
 ```
 </details>
 
@@ -99,9 +121,20 @@ curl -fsSL https://raw.githubusercontent.com/mathvll/teiachat/main/install.sh | 
 <a name="uso"></a>
 <img src="docs/assets/sections/03-uso.svg" alt="03 · Uso rápido" width="100%">
 
+O banco fica em `data/`, dentro da pasta onde você roda o comando.
+
+**macOS e Linux**
+
 ```bash
-mkdir ~/teiachat && cd ~/teiachat   # o banco fica em ./data/ desta pasta
-teiachat                            # sobe o servidor com o painel ao vivo
+mkdir -p ~/teiachat && cd ~/teiachat
+teiachat
+```
+
+**Windows (PowerShell)**, em uma janela nova depois de instalar
+
+```powershell
+mkdir -Force ~\teiachat; cd ~\teiachat
+teiachat
 ```
 
 O painel mostra os endereços de acesso, um **QR code** para abrir no celular, quem está online (com os
@@ -127,6 +160,8 @@ As outras pessoas abrem o endereço no navegador, seja no computador, no celular
 > [!IMPORTANT]
 > **macOS:** na primeira vez, aceite o aviso de "conexões de entrada". Sem isso, os aparelhos da rede não
 > conseguem conectar.
+>
+> **Windows:** na primeira vez, o Firewall pergunta se o teiachat pode receber conexões. Aceite para redes privadas.
 
 <p align="right"><a href="#topo">↑ voltar ao topo</a></p>
 

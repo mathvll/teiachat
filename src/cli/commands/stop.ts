@@ -48,7 +48,8 @@ async function waitDown(port: number, ms: number): Promise<boolean> {
 
 function kill(pid: number, signal: "SIGTERM" | "SIGKILL"): boolean {
   if (process.platform === "win32") {
-    return Bun.spawnSync(["taskkill", "/PID", String(pid), ...(signal === "SIGKILL" ? ["/F"] : [])]).exitCode === 0;
+    // Without /F taskkill only asks windows to close, and a console program has none. SQLite (WAL) survives it.
+    return Bun.spawnSync(["taskkill", "/PID", String(pid), "/F"]).exitCode === 0;
   }
   try { process.kill(pid, signal); return true; } catch { return false; }
 }
