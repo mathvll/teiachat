@@ -54,6 +54,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   command line. teiachat now always asks for the command-line mode (the identity part also affected 0.5.0).
 - Starting before Tailscale is connected (login, reboot) no longer leaves identity and HTTPS off until a restart:
   teiachat keeps asking and turns them on as soon as Tailscale answers.
+- Switching Tailscale to another account or tailnet, or disconnecting, while teiachat runs: HTTPS and the automatic
+  Anfitrião follow within seconds, without a restart, and the log says what happened. LAN and local access never stop.
 - Windows: `teiachat stop` stops the server; the installer can update teiachat while it runs and no longer closes
   the PowerShell window when something fails. The README has commands that work in PowerShell and cmd.
 

@@ -2,8 +2,8 @@
 // teiachat terminates TLS itself instead of using `tailscale serve`, so it still sees each visitor's
 // tailnet IP and identity keeps coming from `tailscale whois`.
 import { X509Certificate } from "node:crypto";
-import { isTailnetIp } from "./net";
-import { tailscaleCert, tailscaleStatus, type CertPair, type TailscaleStatus } from "./tailscale";
+import { isTailnetIp, listAddrs } from "./net";
+import { forgetWhois, tailscaleCert, tailscaleStatus, type CertPair, type TailscaleStatus } from "./tailscale";
 import type { TlsOptions } from "./server";
 
 export type HttpsMode = "auto" | "on" | "off";
@@ -26,13 +26,16 @@ export function planHttps(mode: HttpsMode, bindHost: string, ts: TailscaleStatus
   if (mode === "off") return { skip: "desligado (--https off)" };
   if (bindHost === "127.0.0.1" || bindHost === "::1") return { skip: "o servidor está só local (--host local)" };
   if (!ts.installed) return { skip: "Tailscale não encontrada nesta máquina" };
-  if (!ts.running || !ts.dns) return { skip: "Tailscale não está conectada", retry: true };
+  if (!ts.running || !ts.dns) return { skip: "Tailscale não está conectada (abra a Tailscale e entre na sua conta; o HTTPS liga sozinho)", retry: true };
   const domain = ts.dns.toLowerCase();
   if (!ts.certDomains.map((d) => d.toLowerCase()).includes(domain))
     return { skip: `certificados HTTPS estão desativados na tailnet: ative "HTTPS Certificates" em ${HTTPS_ADMIN_URL}`, retry: true };
   let hostnames: string[];
   if (bindHost === "0.0.0.0" || bindHost === "::") hostnames = ts.ips;
-  else if (isTailnetIp(bindHost)) hostnames = [bindHost];
+  else if (isTailnetIp(bindHost)) {
+    if (ts.ips.length && !ts.ips.includes(bindHost)) return { skip: `o endereço ${bindHost} não é mais desta máquina: reinicie o teiachat` };
+    hostnames = [bindHost];
+  }
   else return { skip: `o endereço escolhido (${bindHost}) não é da Tailscale` };
   if (!hostnames.length) return { skip: "nenhum IP da Tailscale nesta máquina", retry: true };
   return { domain, hostnames };
@@ -97,61 +100,107 @@ export function keepRenewed(
   return () => clearInterval(timer);
 }
 
-export type LateTailscale = {
+export type WatchTailscale = {
   mode: HttpsMode;
   bindHost: string;
   port: number;
-  /** What the server started with. */
+  /** What the server started with; `https.ok` only if it's really listening. */
   first: { status: TailscaleStatus; https: HttpsSetup };
-  /** This machine's Tailscale login, once known (the default Anfitrião). */
-  onLogin: (login: string) => void;
+  /** This machine's Tailscale login (the default Anfitrião), when it becomes known or changes. */
+  onLogin: (login: string | null) => void;
   onTls: (tls: TlsOptions) => void;
+  /** The addresses or the name HTTPS was using are gone. */
+  onTlsOff: () => void;
+  /** Something worth telling: disconnected, another tailnet… */
+  onNote?: (text: string) => void;
   every?: number;
+  /** This machine's tailnet addresses, joined; "" = not connected. */
+  addrs?: () => string;
   status?: () => Promise<TailscaleStatus>;
   setup?: typeof setupHttps;
 };
 
+const tailnetAddrs = () => listAddrs().filter((a) => a.kind === "tailnet").map((a) => a.address).sort().join();
+const suffix = (dns: string | null) => dns?.toLowerCase().split(".").slice(1).join(".") || null;
+
 /**
- * teiachat can start before Tailscale is connected (at login, after a reboot). Keeps asking until Tailscale
- * answers, then hands over the login and the certificate so nobody has to restart the server. Does nothing when
- * the first attempt already got everything or can't ever work. Returns a function that stops it.
+ * Follows this machine's Tailscale while the server runs: connecting after teiachat started (login, reboot),
+ * disconnecting, or switching to another account/tailnet. HTTPS and the default Anfitrião follow along, without a
+ * restart. Normally it only compares network addresses; the CLI is asked when they change, while something is
+ * missing, and every 20 ticks just in case. Returns a function that stops it.
  */
-export function waitForTailscale(o: LateTailscale): () => void {
+export function watchTailscale(o: WatchTailscale): () => void {
   const every = o.every ?? 15_000;
+  const addrs = o.addrs ?? tailnetAddrs;
   const status = o.status ?? tailscaleStatus;
   const setup = o.setup ?? setupHttps;
-  let needLogin = o.first.status.installed && !o.first.status.running;
-  let needTls = !o.first.https.ok && !!o.first.https.retry;
-  let delay = every;
+  const first = o.first;
+  let login = first.status.running ? first.status.login : null;
+  let net = first.status.running ? suffix(first.status.dns) : null;
+  let tls = first.https.ok ? first.https.tls : null;
+  let settled = first.status.running && (first.https.ok || !first.https.retry);
+  let seen = addrs();
+  let ticks = 0;
+  let certDelay = every;
+  let certAfter = 0; // Let's Encrypt limits failed attempts, so those back off
   let stopped = false;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  const schedule = () => {
-    if (stopped || (!needLogin && !needTls)) return;
-    timer = setTimeout(tick, delay);
+  let timer: ReturnType<typeof setTimeout>;
+
+  const dropTls = () => {
+    if (!tls) return;
+    tls = null;
+    o.onTlsOff();
   };
+
   const tick = async () => {
-    try {
-      const ts = await status();
-      if (stopped) return;
-      if (ts.running && needLogin) {
-        needLogin = false;
-        if (ts.login) o.onLogin(ts.login);
-      }
-      if (ts.running && needTls) {
-        const got = await setup(o.mode, o.bindHost, o.port, ts);
-        if (stopped) return;
-        if (got.ok) {
-          needTls = false;
-          o.onTls(got.tls);
-        } else if (!got.retry) needTls = false;
-        else delay = Math.min(delay * 2, 15 * 60_000); // Let's Encrypt limits failed attempts
-      }
-    } catch {}
-    schedule();
+    const now = addrs();
+    if (now !== seen) {
+      if (!now) o.onNote?.("Tailscale desconectou: o acesso pela tailnet volta quando ela reconectar");
+      seen = now;
+      settled = false;
+      certAfter = 0;
+      certDelay = every;
+      forgetWhois(); // another tailnet may give the same address to someone else
+      if (!now) dropTls();
+    }
+    if (!now || (settled && ++ticks % 20)) return;
+    const ts = await status();
+    if (stopped || !ts.running) return;
+
+    const nextNet = suffix(ts.dns);
+    if (net && nextNet && net !== nextNet) {
+      forgetWhois();
+      o.onNote?.(`a tailnet mudou (${net} → ${nextNet}): é o mesmo banco, então quem entrar por ela vê os canais públicos`);
+    }
+    net = nextNet ?? net;
+    if (ts.login !== login) o.onLogin((login = ts.login));
+
+    if (tls && ts.dns && (tls.domain !== ts.dns.toLowerCase() || tls.hostnames.some((h) => !ts.ips.includes(h)))) dropTls();
+    if (tls) return void (settled = true);
+    if (Date.now() < certAfter) return;
+    const got = await setup(o.mode, o.bindHost, o.port, ts);
+    if (stopped) return;
+    settled = got.ok || !got.retry;
+    if (got.ok) {
+      tls = got.tls;
+      certDelay = every;
+      o.onTls(got.tls);
+    } else if (got.retry) {
+      certAfter = Date.now() + certDelay;
+      certDelay = Math.min(certDelay * 2, 15 * 60_000);
+    }
   };
-  schedule();
+
+  const loop = () => {
+    timer = setTimeout(async () => {
+      try { await tick(); } catch {}
+      if (!stopped) loop();
+    }, every);
+    (timer as any).unref?.();
+  };
+  loop();
   return () => {
     stopped = true;
-    if (timer) clearTimeout(timer);
+    clearTimeout(timer);
   };
 }

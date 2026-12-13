@@ -55,6 +55,9 @@ const cache = new Map<string, { v: Tailnet | null; at: number }>();
 const TTL_HIT = 5 * 60_000;
 const TTL_MISS = 30_000;
 
+/** Forget who is behind each address (this machine changed tailnet). */
+export const forgetWhois = () => cache.clear();
+
 export function normalizeIp(ip: string): string {
   return ip.startsWith("::ffff:") ? ip.slice(7) : ip;
 }

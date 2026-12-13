@@ -334,6 +334,10 @@ MagicDNS da máquina (Let's Encrypt, válido em qualquer navegador), em `https:/
 - **Renovação automática:** o certificado vale cerca de 90 dias. A Tailscale renova antes de vencer, e o teiachat
   troca o certificado sem reiniciar; quem está no HTTPS reconecta sozinho em um ou dois segundos.
 - **A chave privada não vai para o disco:** o teiachat pede o certificado à Tailscale e o mantém só na memória.
+- **Sem Tailscale ou sem login,** o teiachat funciona normalmente na rede local e em `127.0.0.1`, só que sem HTTPS e
+  sem identidade automática. Quando a Tailscale conectar, os dois ligam sozinhos, sem reiniciar.
+- **Ao trocar de tailnet,** o endereço HTTPS e o Anfitrião automático passam a ser os da nova. O banco continua o
+  mesmo, então quem entrar pela nova tailnet vê os canais públicos. Para separar, rode o teiachat em outra pasta.
 - **No Linux,** pedir o certificado exige root ou permissão de operador: `sudo tailscale set --operator=$USER`.
 
 > [!NOTE]

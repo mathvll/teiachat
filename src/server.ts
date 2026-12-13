@@ -643,8 +643,14 @@ export function createServer(opts: Options = {}) {
         throw e;
       }
     },
-    /** This machine's Tailscale login, learned after the start: the default Anfitrião. */
-    setAutoHost(login: string) {
+    /** Turn HTTPS off (this machine left that tailnet); plain HTTP stops redirecting to it. */
+    disableTls() {
+      for (const s of secure) s.stop(true);
+      secure = [];
+      tls = null;
+    },
+    /** This machine's Tailscale login, learned or changed after the start: the default Anfitrião. */
+    setAutoHost(login: string | null) {
       autoHost = login;
       refreshRoles();
     },
@@ -710,7 +716,7 @@ export async function main() {
     hostname = ts.address;
   }
 
-  const { httpsMode, setupHttps, httpsUrl, keepRenewed, waitForTailscale } = await import("./https");
+  const { httpsMode, setupHttps, httpsUrl, keepRenewed, watchTailscale } = await import("./https");
   const { tailscaleStatus } = await import("./tailscale");
   const mode = httpsMode(arg("https") ?? Bun.env.TEIA_HTTPS);
   if (!mode) {
@@ -736,8 +742,10 @@ export async function main() {
     try { app.setTls(next); console.log("  certificado HTTPS renovado"); } catch (e) { console.error("✗ falhou ao trocar o certificado HTTPS:", e); }
   });
   let stopRenew = secure.ok && sp ? renew(secure.tls) : null;
-  const stopWaiting = waitForTailscale({
-    mode, bindHost: hostname, port: httpsPort, first: { status: ts, https: secure },
+  const stopWatching = watchTailscale({
+    mode, bindHost: hostname, port: httpsPort, first: { status: ts, https: secure.ok && !sp ? { ok: false, reason: "", fatal: false } : secure },
+    onNote: (text) => console.log(`  ${text}`),
+    onTlsOff: () => { stopRenew?.(); stopRenew = null; app.disableTls(); },
     onLogin: (login) => app.setAutoHost(login),
     onTls: (t) => {
       try {
@@ -762,7 +770,7 @@ export async function main() {
   console.log("");
 
   const bye = () => {
-    stopWaiting();
+    stopWatching();
     stopRenew?.();
     app.stop();
     process.exit(0);

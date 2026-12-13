@@ -4,7 +4,7 @@ import { createServer, type ServerEvent, type TlsOptions } from "../../server";
 import { listAddrs, type Addr } from "../../net";
 import { selfDnsName, tailscaleStatus } from "../../tailscale";
 import { subjectOf } from "../../roles";
-import { httpsMode, httpsUrl, keepRenewed, setupHttps, waitForTailscale } from "../../https";
+import { httpsMode, httpsUrl, keepRenewed, setupHttps, watchTailscale } from "../../https";
 import { VERSION } from "../../version";
 import { loadConfig, dbPath as configDbPath } from "../config";
 import { type Flags, interactive, opt, pc } from "../ui";
@@ -156,7 +156,7 @@ export async function start(f: Flags): Promise<number> {
   const stop = () => {
     if (stopped) return;
     stopped = true;
-    stopWaiting();
+    stopWatching();
     stopRenew?.();
     awake?.kill();
     app.stop();
@@ -164,9 +164,21 @@ export async function start(f: Flags): Promise<number> {
 
   const dns = await selfDnsName();
   const eps = endpoints(host.hostname, realPort, addrs, dns, secureAt);
-  // Started before Tailscale connected (login, reboot)? Pick up HTTPS and the Anfitrião as soon as it does.
-  const stopWaiting = waitForTailscale({
-    mode, bindHost: host.hostname, port: httpsPort, first: { status: ts, https: secure },
+  const refreshEndpoints = (dnsName: string | null) => {
+    eps.splice(0, eps.length, ...endpoints(host.hostname, realPort, listAddrs(), dnsName, secureAt));
+    if (f.json) console.log(JSON.stringify({ type: "https", httpsPort: secureAt?.port ?? null, endpoints: eps, at: Date.now() }));
+  };
+  // Tailscale may connect after us (login, reboot), drop, or switch to another tailnet: HTTPS and the Anfitrião follow.
+  const stopWatching = watchTailscale({
+    mode, bindHost: host.hostname, port: httpsPort, first: { status: ts, https: secure.ok && !secureAt ? { ok: false, reason: "", fatal: false } : secure },
+    onNote: note,
+    onTlsOff: () => {
+      stopRenew?.();
+      stopRenew = null;
+      app.disableTls();
+      secureAt = null;
+      refreshEndpoints(null);
+    },
     onLogin: (login) => app.setAutoHost(login),
     onTls: (t) => {
       try {
@@ -176,9 +188,8 @@ export async function start(f: Flags): Promise<number> {
       }
       stopRenew = renew(t);
       secureAt = { domain: t.domain, port: app.httpsPort()! };
-      eps.splice(0, eps.length, ...endpoints(host.hostname, realPort, listAddrs(), t.domain, secureAt));
+      refreshEndpoints(t.domain);
       note(`Tailscale conectou · HTTPS em ${eps[0]!.url}`);
-      if (f.json) console.log(JSON.stringify({ type: "https", httpsPort: secureAt.port, endpoints: eps, at: Date.now() }));
     },
   });
 
