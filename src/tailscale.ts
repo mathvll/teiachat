@@ -16,16 +16,29 @@ export type Tailnet = {
   os: string;
 };
 
-const CANDIDATES = ["tailscale", "/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/usr/local/bin/tailscale", "/opt/homebrew/bin/tailscale"];
-let bin: string | null | undefined; // undefined = not probed yet, null = not available
+/** Where the CLI may be, best first. `TEIA_TAILSCALE` points at a specific one (unusual installs, tests). */
+function candidates(): string[] {
+  if (Bun.env.TEIA_TAILSCALE) return existsSync(Bun.env.TEIA_TAILSCALE) ? [Bun.env.TEIA_TAILSCALE] : [];
+  const onPath = Bun.which("tailscale");
+  const known = process.platform === "win32"
+    ? [`${Bun.env.ProgramFiles ?? "C:\\Program Files"}\\Tailscale\\tailscale.exe`]
+    : ["/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/usr/local/bin/tailscale", "/opt/homebrew/bin/tailscale", "/usr/bin/tailscale"];
+  return [...new Set([...(onPath ? [onPath] : []), ...known.filter((f) => existsSync(f))])];
+}
+
+/** The CLI that last answered. A failure is never remembered: Tailscale may simply not be up yet (login, boot). */
+let bin: string | null = null;
+
+/**
+ * The Mac app's executable is both the GUI and the CLI, and guesses which one from terminal variables. Started by
+ * launchd there are none, so it tries to open the GUI and fails. This makes it always act as the CLI.
+ */
+const cliEnv = () => ({ ...process.env, TAILSCALE_BE_CLI: "1" });
 
 async function run(args: string[], ms = 2500): Promise<string | null> {
-  if (bin === null) return null;
-  const list = bin ? [bin] : CANDIDATES;
-  for (const b of list) {
-    if (b.startsWith("/") && !existsSync(b)) continue;
+  for (const b of bin && existsSync(bin) ? [bin] : candidates()) {
     try {
-      const p = Bun.spawn([b, ...args], { stdout: "pipe", stderr: "ignore" });
+      const p = Bun.spawn([b, ...args], { stdout: "pipe", stderr: "ignore", env: cliEnv(), windowsHide: true });
       const timer = setTimeout(() => p.kill(), ms);
       const out = await new Response(p.stdout).text();
       clearTimeout(timer);
@@ -33,10 +46,8 @@ async function run(args: string[], ms = 2500): Promise<string | null> {
         bin = b;
         return out;
       }
-      if (bin) return null; // known binary, just no answer for this query
     } catch {}
   }
-  if (bin === undefined) bin = null;
   return null;
 }
 
@@ -116,7 +127,7 @@ export type TailscaleStatus = {
 export async function tailscaleStatus(): Promise<TailscaleStatus> {
   const s: TailscaleStatus = { installed: false, running: false, version: null, ip: null, ips: [], dns: null, host: null, login: null, certDomains: [] };
   const out = await run(["status", "--json", "--peers=false"], 2500);
-  s.installed = bin != null;
+  s.installed = bin != null || candidates().length > 0;
   if (!out) return s;
   try {
     const j = JSON.parse(out);
@@ -151,10 +162,10 @@ export function splitPem(out: string): CertPair | null {
  * The first issuance can take a while (ACME), later calls answer from the cache.
  */
 export async function tailscaleCert(domain: string, minValidity = "168h"): Promise<CertPair | { error: string }> {
-  if (bin === undefined) await run(["version"], 1500);
+  if (!bin) await run(["version"], 1500);
   if (!bin) return { error: "tailscale não encontrada" };
   try {
-    const p = Bun.spawn([bin, "cert", "--cert-file", "-", "--key-file", "-", "--min-validity", minValidity, domain], { stdout: "pipe", stderr: "pipe" });
+    const p = Bun.spawn([bin, "cert", "--cert-file", "-", "--key-file", "-", "--min-validity", minValidity, domain], { stdout: "pipe", stderr: "pipe", env: cliEnv(), windowsHide: true });
     const timer = setTimeout(() => p.kill(), 120_000);
     const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
     clearTimeout(timer);

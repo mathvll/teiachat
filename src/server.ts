@@ -217,9 +217,10 @@ export function createServer(opts: Options = {}) {
   // ---------- roles ----------
   /** Manual choice (roles table) wins; otherwise the Anfitrião is this machine's Tailscale login. */
   if (opts.setHost) db.setOnlyRole("anfitriao", opts.setHost);
+  let autoHost = opts.autoHost ?? null;
   const computeRoles = (): RoleMap => {
     const subs = db.roleSubjects("anfitriao");
-    const anfitriao = subs.length ? db.subjectUser(subs[0]!.subject) : opts.autoHost ? db.subjectUser(`login:${opts.autoHost.toLowerCase()}`) : null;
+    const anfitriao = subs.length ? db.subjectUser(subs[0]!.subject) : autoHost ? db.subjectUser(`login:${autoHost.toLowerCase()}`) : null;
     return { anfitriao };
   };
   let roles: RoleMap = computeRoles();
@@ -630,6 +631,23 @@ export function createServer(opts: Options = {}) {
         throw e;
       }
     },
+    /** Turn HTTPS on after the start (Tailscale connected late). Throws if it can't listen. */
+    enableTls(t: TlsOptions) {
+      if (secure.length) return;
+      try {
+        secure = listenSecure(t);
+        tls = t;
+        httpsError = null;
+      } catch (e: any) {
+        httpsError = String(e?.message ?? e);
+        throw e;
+      }
+    },
+    /** This machine's Tailscale login, learned after the start: the default Anfitrião. */
+    setAutoHost(login: string) {
+      autoHost = login;
+      refreshRoles();
+    },
     stats(): ServerStats {
       return {
         online: [...online].map(([userId, devs]) => ({ userId, deviceIds: [...devs.keys()] })),
@@ -692,29 +710,43 @@ export async function main() {
     hostname = ts.address;
   }
 
-  const { httpsMode, setupHttps, httpsUrl, keepRenewed } = await import("./https");
+  const { httpsMode, setupHttps, httpsUrl, keepRenewed, waitForTailscale } = await import("./https");
+  const { tailscaleStatus } = await import("./tailscale");
   const mode = httpsMode(arg("https") ?? Bun.env.TEIA_HTTPS);
   if (!mode) {
     console.error("✗ --https aceita auto, on ou off");
     process.exit(1);
   }
-  const secure = await setupHttps(mode, hostname, Number(arg("https-port") ?? Bun.env.TEIA_HTTPS_PORT ?? 7443));
+  const httpsPort = Number(arg("https-port") ?? Bun.env.TEIA_HTTPS_PORT ?? 7443);
+  const ts = await tailscaleStatus();
+  const secure = await setupHttps(mode, hostname, httpsPort, ts);
   if (!secure.ok && secure.fatal) {
     console.error(`✗ HTTPS: ${secure.reason}`);
     process.exit(1);
   }
-  const { tailscaleStatus } = await import("./tailscale");
   const { subjectOf } = await import("./roles");
   const hostArg = arg("anfitriao") ?? Bun.env.TEIA_ANFITRIAO;
   const app = createServer({
     port, hostname, dbPath, tls: secure.ok ? secure.tls : undefined,
-    autoHost: (await tailscaleStatus()).login, setHost: hostArg ? subjectOf(hostArg) : null,
+    autoHost: ts.login, setHost: hostArg ? subjectOf(hostArg) : null,
   });
   const p = app.server.port;
   const sp = app.httpsPort();
-  const stopRenew = secure.ok && sp ? keepRenewed(secure.tls.domain, secure.tls, (next) => {
+  const renew = (t: TlsOptions) => keepRenewed(t.domain, t, (next) => {
     try { app.setTls(next); console.log("  certificado HTTPS renovado"); } catch (e) { console.error("✗ falhou ao trocar o certificado HTTPS:", e); }
-  }) : null;
+  });
+  let stopRenew = secure.ok && sp ? renew(secure.tls) : null;
+  const stopWaiting = waitForTailscale({
+    mode, bindHost: hostname, port: httpsPort, first: { status: ts, https: secure },
+    onLogin: (login) => app.setAutoHost(login),
+    onTls: (t) => {
+      try {
+        app.enableTls(t);
+        stopRenew = renew(t);
+        console.log(`  https    ${httpsUrl(t.domain, app.httpsPort() ?? t.port)}   (Tailscale conectou)`);
+      } catch (e: any) { console.error(`  HTTPS não subiu: ${e?.message ?? e}`); }
+    },
+  });
   const show = hostname === "0.0.0.0" ? addrs : addrs.filter((a) => a.address === hostname);
   const label = { loopback: "local  ", lan: "LAN    ", tailnet: "tailnet" } as const;
 
@@ -730,6 +762,7 @@ export async function main() {
   console.log("");
 
   const bye = () => {
+    stopWaiting();
     stopRenew?.();
     app.stop();
     process.exit(0);

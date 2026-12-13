@@ -18,28 +18,29 @@ export function httpsMode(v: unknown): HttpsMode | null {
   return null;
 }
 
-export type HttpsPlan = { domain: string; hostnames: string[] } | { skip: string };
+/** `retry`: the reason may go away by itself (Tailscale still connecting), so it's worth asking again later. */
+export type HttpsPlan = { domain: string; hostnames: string[] } | { skip: string; retry?: boolean };
 
 /** Which name and addresses HTTPS would use, or why it can't run. Pure, so it's easy to test. */
 export function planHttps(mode: HttpsMode, bindHost: string, ts: TailscaleStatus): HttpsPlan {
   if (mode === "off") return { skip: "desligado (--https off)" };
   if (bindHost === "127.0.0.1" || bindHost === "::1") return { skip: "o servidor está só local (--host local)" };
   if (!ts.installed) return { skip: "Tailscale não encontrada nesta máquina" };
-  if (!ts.running || !ts.dns) return { skip: "Tailscale não está conectada" };
+  if (!ts.running || !ts.dns) return { skip: "Tailscale não está conectada", retry: true };
   const domain = ts.dns.toLowerCase();
   if (!ts.certDomains.map((d) => d.toLowerCase()).includes(domain))
-    return { skip: `certificados HTTPS estão desativados na tailnet: ative "HTTPS Certificates" em ${HTTPS_ADMIN_URL}` };
+    return { skip: `certificados HTTPS estão desativados na tailnet: ative "HTTPS Certificates" em ${HTTPS_ADMIN_URL}`, retry: true };
   let hostnames: string[];
   if (bindHost === "0.0.0.0" || bindHost === "::") hostnames = ts.ips;
   else if (isTailnetIp(bindHost)) hostnames = [bindHost];
   else return { skip: `o endereço escolhido (${bindHost}) não é da Tailscale` };
-  if (!hostnames.length) return { skip: "nenhum IP da Tailscale nesta máquina" };
+  if (!hostnames.length) return { skip: "nenhum IP da Tailscale nesta máquina", retry: true };
   return { domain, hostnames };
 }
 
 export type HttpsSetup =
   | { ok: true; tls: TlsOptions; expires: Date | null }
-  | { ok: false; reason: string; /** `--https on` was asked for, so this should stop the server. */ fatal: boolean };
+  | { ok: false; reason: string; /** `--https on` was asked for, so this should stop the server. */ fatal: boolean; retry?: boolean };
 
 export function certExpiry(cert: string): Date | null {
   try {
@@ -54,11 +55,11 @@ export async function setupHttps(mode: HttpsMode, bindHost: string, port: number
   if (mode === "off") return { ok: false, reason: "desligado (--https off)", fatal: false };
   const ts = status ?? (await tailscaleStatus());
   const plan = planHttps(mode, bindHost, ts);
-  if ("skip" in plan) return { ok: false, reason: plan.skip, fatal: mode === "on" };
+  if ("skip" in plan) return { ok: false, reason: plan.skip, fatal: mode === "on", retry: plan.retry };
   const got = await tailscaleCert(plan.domain);
   if ("error" in got) {
     const hint = process.platform === "linux" && /denied|permission|operator|root/i.test(got.error) ? " (rode: sudo tailscale set --operator=$USER)" : "";
-    return { ok: false, reason: `não consegui o certificado da Tailscale: ${got.error}${hint}`, fatal: mode === "on" };
+    return { ok: false, reason: `não consegui o certificado da Tailscale: ${got.error}${hint}`, fatal: mode === "on", retry: true };
   }
   return { ok: true, tls: { ...got, domain: plan.domain, port, hostnames: plan.hostnames }, expires: certExpiry(got.cert) };
 }
@@ -94,4 +95,63 @@ export function keepRenewed(
   }, every);
   (timer as any).unref?.();
   return () => clearInterval(timer);
+}
+
+export type LateTailscale = {
+  mode: HttpsMode;
+  bindHost: string;
+  port: number;
+  /** What the server started with. */
+  first: { status: TailscaleStatus; https: HttpsSetup };
+  /** This machine's Tailscale login, once known (the default Anfitrião). */
+  onLogin: (login: string) => void;
+  onTls: (tls: TlsOptions) => void;
+  every?: number;
+  status?: () => Promise<TailscaleStatus>;
+  setup?: typeof setupHttps;
+};
+
+/**
+ * teiachat can start before Tailscale is connected (at login, after a reboot). Keeps asking until Tailscale
+ * answers, then hands over the login and the certificate so nobody has to restart the server. Does nothing when
+ * the first attempt already got everything or can't ever work. Returns a function that stops it.
+ */
+export function waitForTailscale(o: LateTailscale): () => void {
+  const every = o.every ?? 15_000;
+  const status = o.status ?? tailscaleStatus;
+  const setup = o.setup ?? setupHttps;
+  let needLogin = o.first.status.installed && !o.first.status.running;
+  let needTls = !o.first.https.ok && !!o.first.https.retry;
+  let delay = every;
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const schedule = () => {
+    if (stopped || (!needLogin && !needTls)) return;
+    timer = setTimeout(tick, delay);
+  };
+  const tick = async () => {
+    try {
+      const ts = await status();
+      if (stopped) return;
+      if (ts.running && needLogin) {
+        needLogin = false;
+        if (ts.login) o.onLogin(ts.login);
+      }
+      if (ts.running && needTls) {
+        const got = await setup(o.mode, o.bindHost, o.port, ts);
+        if (stopped) return;
+        if (got.ok) {
+          needTls = false;
+          o.onTls(got.tls);
+        } else if (!got.retry) needTls = false;
+        else delay = Math.min(delay * 2, 15 * 60_000); // Let's Encrypt limits failed attempts
+      }
+    } catch {}
+    schedule();
+  };
+  schedule();
+  return () => {
+    stopped = true;
+    if (timer) clearTimeout(timer);
+  };
 }

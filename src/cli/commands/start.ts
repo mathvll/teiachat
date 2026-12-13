@@ -1,10 +1,10 @@
 // teia start — runs the server in this process; live dashboard on a terminal, plain log lines otherwise.
 import { statSync } from "node:fs";
-import { createServer, type ServerEvent } from "../../server";
+import { createServer, type ServerEvent, type TlsOptions } from "../../server";
 import { listAddrs, type Addr } from "../../net";
 import { selfDnsName, tailscaleStatus } from "../../tailscale";
 import { subjectOf } from "../../roles";
-import { httpsMode, httpsUrl, keepRenewed, setupHttps } from "../../https";
+import { httpsMode, httpsUrl, keepRenewed, setupHttps, waitForTailscale } from "../../https";
 import { VERSION } from "../../version";
 import { loadConfig, dbPath as configDbPath } from "../config";
 import { type Flags, interactive, opt, pc } from "../ui";
@@ -124,23 +124,25 @@ export async function start(f: Flags): Promise<number> {
     console.error(`${pc.red("✗")} HTTPS: não consegui abrir a porta ${httpsPort}: ${/in use|EADDRINUSE/i.test(tlsBindError) ? "porta em uso" : tlsBindError}`);
     return 1;
   }
-  const secureAt = secure.ok && app.httpsPort() ? { domain: secure.tls.domain, port: app.httpsPort()! } : null;
+  let secureAt = secure.ok && app.httpsPort() ? { domain: secure.tls.domain, port: app.httpsPort()! } : null;
   /** Why HTTPS isn't on, when it's worth telling (not when it was switched off on purpose). */
   const httpsNote = secureAt || mode === "off" ? null
     : tlsBindError ? `HTTPS não subiu na porta ${httpsPort}: ${/in use|EADDRINUSE/i.test(tlsBindError) ? "porta em uso" : tlsBindError}`
     : !secure.ok ? `HTTPS: ${secure.reason}` : null;
   const notes: string[] = httpsNote ? [httpsNote] : [];
-  const stopRenew = secureAt && secure.ok
-    ? keepRenewed(secureAt.domain, secure.tls, (next) => {
-        try {
-          app.setTls(next);
-          notes.push(`${clock(Date.now())}  certificado HTTPS renovado`);
-        } catch (e: any) {
-          notes.push(`${clock(Date.now())}  falhou ao trocar o certificado HTTPS: ${String(e?.message ?? e)}`);
-        }
-        if (!live) console.log(notes.at(-1));
-      })
-    : null;
+  const note = (text: string) => {
+    notes.push(`${clock(Date.now())}  ${text}`);
+    if (!live && !f.json) console.log(notes.at(-1));
+  };
+  const renew = (t: TlsOptions) => keepRenewed(t.domain, t, (next) => {
+    try {
+      app.setTls(next);
+      note("certificado HTTPS renovado");
+    } catch (e: any) {
+      note(`falhou ao trocar o certificado HTTPS: ${String(e?.message ?? e)}`);
+    }
+  });
+  let stopRenew = secureAt && secure.ok ? renew(secure.tls) : null;
   const awake = stayAwake();
   const realPort = app.server.port ?? port;
   const dbFile = db;
@@ -154,19 +156,39 @@ export async function start(f: Flags): Promise<number> {
   const stop = () => {
     if (stopped) return;
     stopped = true;
+    stopWaiting();
     stopRenew?.();
     awake?.kill();
     app.stop();
   };
 
+  const dns = await selfDnsName();
+  const eps = endpoints(host.hostname, realPort, addrs, dns, secureAt);
+  // Started before Tailscale connected (login, reboot)? Pick up HTTPS and the Anfitrião as soon as it does.
+  const stopWaiting = waitForTailscale({
+    mode, bindHost: host.hostname, port: httpsPort, first: { status: ts, https: secure },
+    onLogin: (login) => app.setAutoHost(login),
+    onTls: (t) => {
+      try {
+        app.enableTls(t);
+      } catch (e: any) {
+        return note(`HTTPS não subiu na porta ${httpsPort}: ${String(e?.message ?? e)}`);
+      }
+      stopRenew = renew(t);
+      secureAt = { domain: t.domain, port: app.httpsPort()! };
+      eps.splice(0, eps.length, ...endpoints(host.hostname, realPort, listAddrs(), t.domain, secureAt));
+      note(`Tailscale conectou · HTTPS em ${eps[0]!.url}`);
+      if (f.json) console.log(JSON.stringify({ type: "https", httpsPort: secureAt.port, endpoints: eps, at: Date.now() }));
+    },
+  });
+
   // ---------- dashboard ----------
   if (live) {
-    const dns = await selfDnsName();
     await dashboard({
       version: VERSION,
       app,
       port: realPort,
-      endpoints: endpoints(host.hostname, realPort, addrs, dns, secureAt),
+      endpoints: eps,
       subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
       dbSize,
       awake: !!awake,
@@ -177,8 +199,6 @@ export async function start(f: Flags): Promise<number> {
   }
 
   // ---------- plain / json ----------
-  const dns = await selfDnsName();
-  const eps = endpoints(host.hostname, realPort, addrs, dns, secureAt);
   if (f.json) {
     console.log(JSON.stringify({ type: "ready", version: VERSION, port: realPort, httpsPort: secureAt?.port ?? null, db: dbFile, endpoints: eps, ...(httpsNote ? { httpsNote } : {}), at: Date.now() }));
     listeners.add((e) => {

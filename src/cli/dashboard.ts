@@ -12,6 +12,7 @@ export type DashboardOptions = {
   version: string;
   app: ReturnType<typeof createServer>;
   port: number;
+  /** Best first. Read on every frame: HTTPS may join later, when Tailscale connects after the start. */
   endpoints: Endpoint[];
   subscribe: (fn: (e: ServerEvent) => void) => () => void;
   dbSize: () => number;
@@ -120,9 +121,10 @@ export function dashboard(o: DashboardOptions): Promise<void> {
     rows: process.stdout.rows || Number(Bun.env.LINES) || 30,
   }));
   const app = o.app;
-  const best = o.endpoints[0]!;
-  const localUrl = (o.endpoints.find((e) => e.kind === "local") ?? best).url;
-  const qr = qrLines(best.url);
+  const best = () => o.endpoints[0]!;
+  const localUrl = (o.endpoints.find((e) => e.kind === "local") ?? best()).url;
+  let qrUrl = best().url;
+  let qr = qrLines(qrUrl);
 
   const users = new Map<string, User>(app.db.users().map((u) => [u.id, u]));
   const devices = new Map<string, Device>(app.db.devices().map((d) => [d.id, d]));
@@ -229,6 +231,7 @@ export function dashboard(o: DashboardOptions): Promise<void> {
       for (const l of shown) body.push(fit([[l]], W));
     } else if (W >= 96) {
       // two columns: addresses + QR | online + activity
+      if (qrUrl !== best().url) qr = qrLines((qrUrl = best().url));
       const L = Math.max(46, Math.min(Math.floor(W * 0.45), Math.max(...o.endpoints.map((e) => e.url.length + 11)) + 2, qr[0] ? Bun.stringWidth(qr[0]) + 2 : 0));
       const R = W - L - 3;
       const leftCol: string[] = [fit([["ENDEREÇOS", (s) => pc.bold(pc.dim(s))]], L), ...endpointRows(false).map((r) => fit(r, L))];
@@ -315,8 +318,8 @@ export function dashboard(o: DashboardOptions): Promise<void> {
 
   async function onKey(k: string) {
     switch (k) {
-      case "o": say((await openUrl(best.url)) ? `abrindo ${best.url}` : "não consegui abrir o navegador", false); break;
-      case "c": say((await copyText(best.url)) ? `copiado: ${best.url}` : "sem área de transferência — copie à mão", false); break;
+      case "o": say((await openUrl(best().url)) ? `abrindo ${best().url}` : "não consegui abrir o navegador", false); break;
+      case "c": say((await copyText(best().url)) ? `copiado: ${best().url}` : "sem área de transferência — copie à mão", false); break;
       case "b": await backup(); break;
       case "l": view = view === "log" ? "main" : "log"; dirty = true; break;
     }

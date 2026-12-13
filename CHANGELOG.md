@@ -48,6 +48,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Schema v6: settings, push subscriptions and notification levels (migrated automatically). Same warning as v5
   about going back to an older version.
 
+### Fixed
+- **Tailscale identity and HTTPS were silently off when teiachat ran as a login service on a Mac** that only has
+  Tailscale.app: started by launchd, the app's executable tried to open its window instead of answering as the
+  command line. teiachat now always asks for the command-line mode (the identity part also affected 0.5.0).
+- Starting before Tailscale is connected (login, reboot) no longer leaves identity and HTTPS off until a restart:
+  teiachat keeps asking and turns them on as soon as Tailscale answers.
+
 ## [0.5.0] — 2026-12-11
 
 ### Added
