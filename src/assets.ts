@@ -22,6 +22,8 @@ import renderJs from "../public/js/render.js" with { type: "file" };
 // @ts-ignore -- embedded as a file, not type-checked
 import composerJs from "../public/js/composer.js" with { type: "file" };
 // @ts-ignore -- embedded as a file, not type-checked
+import draftsJs from "../public/js/drafts.js" with { type: "file" };
+// @ts-ignore -- embedded as a file, not type-checked
 import profileJs from "../public/js/profile.js" with { type: "file" };
 // @ts-ignore -- embedded as a file, not type-checked
 import actionsJs from "../public/js/actions.js" with { type: "file" };
@@ -62,6 +64,7 @@ export const ASSETS: Record<string, string> = {
   "/js/socket.js": s(socketJs),
   "/js/render.js": s(renderJs),
   "/js/composer.js": s(composerJs),
+  "/js/drafts.js": s(draftsJs),
   "/js/actions.js": s(actionsJs),
   "/js/profile.js": s(profileJs),
   "/js/ui.js": s(uiJs),

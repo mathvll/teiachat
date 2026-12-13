@@ -8,15 +8,12 @@ import { request } from "./socket.js";
 import { busy, toast, openModal, closeModal } from "./ui.js";
 import { closeDrawer } from "./actions.js";
 import { countsText } from "./people.js";
-import { clearCtx, autosize } from "./composer.js";
+import { stashComposer, restoreComposer } from "./composer.js";
 import { levelOf, renderBell } from "./notify.js";
 const BELL_OFF = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 3.5a5 5 0 0 0-5 5v3.9L5.4 15.5h13.2L17 12.4V8.5a5 5 0 0 0-5-5Z"/><path stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M4 4l16 16"/></svg>`;
 
 export const GENERAL = "geral";
 const LOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.5A4.5 4.5 0 0 0 7.5 7v2.5H7A2.5 2.5 0 0 0 4.5 12v7A2.5 2.5 0 0 0 7 21.5h10a2.5 2.5 0 0 0 2.5-2.5v-7A2.5 2.5 0 0 0 17 9.5h-.5V7A4.5 4.5 0 0 0 12 2.5Zm2.5 7h-5V7a2.5 2.5 0 0 1 5 0v2.5Z"/></svg>`;
-
-/** Drafts per conversation, so switching doesn't lose what you were typing. */
-const drafts = new Map();
 
 export const current = () => S.channels.get(S.channelId);
 /** The other person of a 1x1, from my point of view. */
@@ -26,6 +23,13 @@ export const peerOf = (ch) => ch?.members?.find((u) => u !== S.me?.id) ?? ch?.me
 export function nameOf(ch) {
   if (!ch) return "";
   return ch.kind === "dm" ? user(peerOf(ch)).name : ch.name;
+}
+
+/** How to mention a conversation in a sentence: "#geral", "conversa com Ana". */
+export function labelOf(id) {
+  const ch = S.channels.get(id);
+  if (!ch) return "outra conversa";
+  return ch.kind === "dm" ? `conversa com ${nameOf(ch)}` : `#${nameOf(ch)}`;
 }
 
 // ---------- unread ----------
@@ -130,7 +134,8 @@ export function renderRoom() {
 }
 
 // ---------- switching ----------
-export function switchTo(id) {
+/** `keepComposer`: the composer already belongs to `id` (going back to it after a reconnection). */
+export function switchTo(id, { keepComposer = false } = {}) {
   const ch = S.channels.get(id);
   if (!ch) return;
   if (isCompact()) closeDrawer();
@@ -138,16 +143,14 @@ export function switchTo(id) {
 
   // leave the current one as it is (messages, paging, draft)
   S.views.set(S.channelId, { order: S.order, hasMore: S.hasMore });
-  drafts.set(S.channelId, E.input.value);
-  clearCtx();
+  if (!keepComposer) stashComposer(S.channelId);
   for (const t of S.typers.values()) clearTimeout(t);
   S.typers.clear();
   R.renderTyping(true);
 
   S.channelId = id;
   store.set("teia.channel", id);
-  E.input.value = drafts.get(id) ?? "";
-  autosize();
+  if (!keepComposer) restoreComposer(id);
 
   const v = S.views.get(id);
   if (v) {
@@ -171,10 +174,12 @@ export function switchTo(id) {
 /** After (re)connecting: the snapshot is "geral"; go back to the conversation that was open. */
 export function restoreChannel(previous) {
   seedReadMarks();
-  const want = previous && previous !== GENERAL ? previous : store.get("teia.channel");
+  const want = previous ?? store.get("teia.channel");
+  // the snapshot already points to "geral", but the composer still holds what was written in `want`
+  if (want && !S.channels.has(want)) stashComposer(want);
   renderChannels();
   renderRoom();
-  if (want && want !== GENERAL && S.channels.has(want)) switchTo(want);
+  if (want && want !== GENERAL && S.channels.has(want)) switchTo(want, { keepComposer: true });
   else markRead(GENERAL);
 }
 

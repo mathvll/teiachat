@@ -58,6 +58,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   Anfitrião follow within seconds, without a restart, and the log says what happened. LAN and local access never stop.
 - Windows: `teiachat stop` stops the server; the installer can update teiachat while it runs and no longer closes
   the PowerShell window when something fails. The README has commands that work in PowerShell and cmd.
+- What you write stays in the conversation it was written in. A text that failed to send after you switched to
+  another conversation, or that was in the composer when the connection dropped, could show up in the composer of
+  another one (a 1x1 text in `#geral`). Drafts now also keep the reply or edit they were part of.
 
 ### Tests
 - CI runs on Linux, macOS and Windows, and installs the real download with the real installer on each one, starts
