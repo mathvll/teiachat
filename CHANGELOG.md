@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-15
+
 ### Added
 - **Anfitrião**: the host of the chat, with a badge next to their name. By default it's the Tailscale login of the
   machine the server runs on, on every device of theirs. Only one at a time. Set it by hand with
@@ -238,7 +240,8 @@ command names in hints, and the `service install` fix for the binary. 0.4.1 was 
 - Single-file binaries with the web client embedded (`bun run build:mac`, `build:windows`, …).
 - End-to-end tests with real WebSocket clients.
 
-[Unreleased]: https://github.com/mathvll/teiachat/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/mathvll/teiachat/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/mathvll/teiachat/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/mathvll/teiachat/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/mathvll/teiachat/compare/v0.4.0...v0.4.2
 [0.4.0]: https://github.com/mathvll/teiachat/compare/v0.3.0...v0.4.0
